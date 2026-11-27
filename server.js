@@ -282,6 +282,8 @@ app.use('/api/unlock', leadDispatch.router);
 const { createRequestConfirmation, PENDING_STATUS } = require('./request-confirmation');
 const requestConfirmation = createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey });
 app.use('/api/request-confirmation', requestConfirmation.router);
+// Relances à 24, 48 et 72 h des demandes jamais confirmées (passage toutes les 30 min)
+requestConfirmation.startReminderSchedule();
 
 // Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {

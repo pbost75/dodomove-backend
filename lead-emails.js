@@ -197,17 +197,53 @@ ${requestRows(summary, reference)}
 }
 
 // 0. Au particulier, juste après le formulaire : confirmer son adresse email.
-// Rien ne part chez les transporteurs avant ce clic (27/11/2026).
-function confirmRequestEmail({ firstName, summary, reference, confirmUrl, validityDays }) {
+// Rien ne part chez les transporteurs avant ce clic (27/11/2026). Le même email sert
+// aux relances (reminder 1, 2, 3 : à 24, 48 et 72 h sans confirmation), demandées par
+// Pierre le 27/11 : il craint qu'on croie la demande envoyée sans avoir cliqué.
+const CONFIRM_VARIANTS = {
+  0: {
+    subject: route => `Dernière étape : confirmez votre email pour recevoir vos devis ${route}`,
+    preheader: 'Votre demande n\'est pas encore envoyée aux transporteurs. Un clic suffit.',
+    title: 'Dernière étape : confirmez votre email',
+    intro: route => `Votre demande de devis ${route} est enregistrée, mais <strong>elle n'est pas encore envoyée aux transporteurs</strong>. Pour qu'ils la reçoivent, confirmez que cette adresse email est bien la vôtre.`,
+  },
+  1: {
+    subject: route => `Votre demande ${route} n'est pas encore envoyée : il manque votre confirmation`,
+    preheader: 'Les transporteurs n\'ont pas reçu votre demande. Un clic suffit.',
+    title: 'Votre demande attend votre confirmation',
+    intro: route => `Hier, vous avez demandé des devis pour votre déménagement ${route}. <strong>Nous ne l'avons pas encore envoyée aux transporteurs</strong> : il manque la confirmation de votre adresse email.`,
+  },
+  2: {
+    subject: route => `Rappel : vos devis ${route} ne sont pas encore demandés`,
+    preheader: 'Sans votre clic, aucun transporteur ne reçoit votre demande.',
+    title: 'Vos devis ne sont pas encore demandés',
+    intro: route => `Il y a deux jours, vous avez rempli notre formulaire pour votre déménagement ${route}. <strong>Aucun transporteur n'a encore reçu votre demande</strong> : elle attend toujours la confirmation de votre adresse email.`,
+  },
+  3: {
+    subject: route => `Dernier rappel : les transporteurs n'ont toujours pas reçu votre demande ${route}`,
+    preheader: 'C\'est notre dernier message à ce sujet.',
+    title: 'Les transporteurs n\'ont toujours pas reçu votre demande',
+    intro: route => `Votre demande de devis ${route} attend votre confirmation depuis trois jours. <strong>Sans votre clic, nous ne la transmettrons à aucun transporteur</strong>, et personne ne vous appellera.`,
+  },
+};
+
+function confirmRequestEmail({ firstName, summary, reference, confirmUrl, validityDays, reminder = 0 }) {
+  const v = CONFIRM_VARIANTS[reminder] || CONFIRM_VARIANTS[0];
+  const route = escapeHtml(summary.routeShort);
+  const daysLeft = Math.max(1, validityDays - reminder);
+  const closing = reminder === 3
+    ? `Ce lien reste valable ${daysLeft} jours. Vous avez trouvé un transporteur ou ne déménagez plus ? Ignorez cet email : nous ne vous écrirons plus à ce sujet et aucune donnée ne sera transmise.`
+    : `Ce lien est valable ${daysLeft} jours. Vous n'avez rien demandé ? Ignorez cet email : aucune donnée ne sera transmise.`;
   const body = `<p>${firstName ? `Bonjour ${escapeHtml(firstName)},` : 'Bonjour,'}</p>
-<p>Nous avons bien reçu votre demande de devis ${escapeHtml(summary.routeShort)}. Il reste une étape : confirmer que cette adresse email est bien la vôtre.</p>
-${button(confirmUrl, 'Je confirme ma demande')}
-<p>Dès votre clic, nous la transmettons aux transporteurs qui couvrent votre trajet, trois au plus. Sans confirmation, elle n'est envoyée à personne.</p>
+<p>${v.intro(route)}</p>
+${button(confirmUrl, 'Confirmer et envoyer ma demande')}
+<p>Un seul clic suffit. Nous transmettons alors votre demande aux transporteurs qui couvrent votre trajet, trois au plus, et ceux qui s'engagent vous contactent dans les trois jours.</p>
+<p style="font-size:13px;color:#555555;">Pourquoi cette étape ? Elle protège nos transporteurs des fausses demandes et vous garantit que leurs devis arrivent à la bonne adresse.</p>
 ${requestRows(summary, reference)}
-<p style="font-size:13px;color:#777777;">Ce lien est valable ${validityDays} jours. Vous n'avez rien demandé ? Ignorez cet email : aucune donnée ne sera transmise.</p>`;
+<p style="font-size:13px;color:#777777;">${closing}</p>`;
   return {
-    subject: `Confirmez votre demande de devis ${summary.routeShort}`,
-    html: layout({ preheader: 'Un clic pour que votre demande parte chez les transporteurs.', title: 'Confirmez votre demande', body }),
+    subject: v.subject(summary.routeShort),
+    html: layout({ preheader: v.preheader, title: v.title, body }),
   };
 }
 

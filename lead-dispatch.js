@@ -128,7 +128,7 @@ function buildSummary(fields, vehicles) {
     ? `entre le ${formatDate(fields.moving_start_date)} et le ${formatDate(fields.moving_end_date)}`
     : formatDate(fields.moving_exact_date);
   const volume = fields.has_personal_belongings
-    ? (requestVolume(fields) ? `${requestVolume(fields)} m³${fields.usedCalculator ? ' (calculateur)' : ''}` : 'non précisé')
+    ? (requestVolume(fields) ? `${Number(requestVolume(fields)).toLocaleString('fr-FR')} m³${fields.usedCalculator ? ' (calculateur)' : ''}` : 'non précisé')
     : '';
   const vehicleText = (vehicles || [])
     .map(v => [VEHICLE_TYPES[v.type] || v.type, v.brand, v.model].filter(Boolean).join(' '))

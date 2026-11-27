@@ -18,6 +18,8 @@ const CONFIRMED_STATUS = 'New';
 const CONFIRM_VALIDITY_DAYS = 7;
 const SUBMISSIONS_PER_CONTACT_PER_DAY = 3;
 const RESENDS_PER_REQUEST_PER_DAY = 3;
+const REMINDER_HOURS = [24, 48, 72];
+const REMINDER_CHECK_MINUTES = 30;
 const DAY_MS = 24 * 3600 * 1000;
 const REFERENCE_PATTERN = /^DM-\d{6}-\d{3}$/;
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
@@ -133,7 +135,7 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
   }
 
   // Email de confirmation. Ne lève jamais d'erreur : la demande reste enregistrée.
-  async function sendConfirmation(fields, vehicles) {
+  async function sendConfirmation(fields, vehicles, reminder = 0) {
     const reference = fields.reference;
     if (!fields.contact_email || !confirmKey(reference)) {
       console.error(`Email de confirmation impossible pour ${reference} (email ou REQUEST_LINK_SECRET manquant)`);
@@ -146,10 +148,11 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
         reference,
         confirmUrl: confirmUrl(reference),
         validityDays: CONFIRM_VALIDITY_DAYS,
+        reminder,
       });
       const { error } = await resend.emails.send({ from: SENDER, to: fields.contact_email, subject, html, reply_to: REPLY_TO });
       if (error) throw new Error(error.message || JSON.stringify(error));
-      console.log(`Email de confirmation envoyé pour ${reference}`);
+      console.log(`Email de confirmation${reminder ? ` (relance ${reminder})` : ''} envoyé pour ${reference}`);
       return true;
     } catch (error) {
       console.error(`Email de confirmation non envoyé (${reference}):`, error.message);
@@ -168,6 +171,52 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
   function isExpired(record) {
     const created = new Date(record._rawJson?.createdTime || record.fields.created_at || 0);
     return Date.now() - created.getTime() > CONFIRM_VALIDITY_DAYS * DAY_MS;
+  }
+
+  // Relances des demandes jamais confirmées : à 24, 48 et 72 h (Pierre, 27/11/2026).
+  // Une seule relance par passage et par demande : un serveur arrêté deux jours
+  // n'envoie pas trois emails d'un coup, seulement la plus récente due.
+  let remindersRunning = false;
+  async function runReminders(now = Date.now()) {
+    if (remindersRunning) return { skipped: true };
+    remindersRunning = true;
+    const result = { sent: 0, failed: 0 };
+    try {
+      const records = await base(REQUESTS_TABLE).select({
+        filterByFormula: `AND({status} = '${PENDING_STATUS}', IS_AFTER(CREATED_TIME(), DATEADD(NOW(), -${CONFIRM_VALIDITY_DAYS}, 'days')))`,
+      }).all();
+      for (const record of records) {
+        const created = new Date(record._rawJson?.createdTime || record.fields.created_at || 0).getTime();
+        const hours = (now - created) / 3600000;
+        const due = REMINDER_HOURS.filter(h => hours >= h).length; // 0 à 3
+        const done = Number(record.fields.relances_confirmation || 0);
+        if (due <= done) continue;
+        // Compteur posé avant l'envoi : jamais deux fois la même relance, quitte à en perdre une
+        await base(REQUESTS_TABLE).update(record.id, {
+          relances_confirmation: due,
+          derniere_relance_le: new Date(now).toISOString(),
+        });
+        const vehicles = await leadDispatch.loadVehicles(record.fields.reference).catch(() => []);
+        const ok = await sendConfirmation(record.fields, vehicles, due);
+        ok ? result.sent++ : result.failed++;
+      }
+      if (result.sent || result.failed) console.log(`Relances de confirmation : ${result.sent} envoyée(s), ${result.failed} en échec`);
+    } catch (error) {
+      console.error('Relances de confirmation en échec:', error.message);
+      result.error = error.message;
+    } finally {
+      remindersRunning = false;
+    }
+    return result;
+  }
+
+  function startReminderSchedule() {
+    if (process.env.CONFIRMATION_REMINDERS_ENABLED === 'false') {
+      console.log('Relances de confirmation désactivées (CONFIRMATION_REMINDERS_ENABLED=false)');
+      return null;
+    }
+    setTimeout(() => runReminders(), 60 * 1000);
+    return setInterval(() => runReminders(), REMINDER_CHECK_MINUTES * 60 * 1000);
   }
 
   const router = express.Router();
@@ -245,7 +294,7 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
     }
   });
 
-  return { checkSubmission, recordSubmission, sendConfirmation, router, confirmKey };
+  return { checkSubmission, recordSubmission, sendConfirmation, runReminders, startReminderSchedule, router, confirmKey };
 }
 
 module.exports = {
