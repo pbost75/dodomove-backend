@@ -278,6 +278,11 @@ const { createLeadDispatch } = require('./lead-dispatch');
 const leadDispatch = createLeadDispatch({ base, resend, requestAccessKey });
 app.use('/api/unlock', leadDispatch.router);
 
+// Anti-fausses demandes : confirmation par email avant tout envoi aux partenaires (27/11/2026)
+const { createRequestConfirmation, PENDING_STATUS } = require('./request-confirmation');
+const requestConfirmation = createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey });
+app.use('/api/request-confirmation', requestConfirmation.router);
+
 // Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {
   try {
@@ -1188,8 +1193,12 @@ app.post('/send-email', async (req, res) => {
 // Route pour traiter les leads du funnel de devis
 app.post('/submit-funnel', async (req, res) => {
   console.log('POST /submit-funnel appelé');
-  
+
   try {
+    // Anti-robot, téléphone valide, trois demandes par jour au plus pour un même contact
+    const refused = await requestConfirmation.checkSubmission(req);
+    if (refused) return res.status(refused.status).json(refused.body);
+
     // Vérification explicite des variables d'environnement Airtable
     console.log('Vérification des variables d\'environnement Airtable:');
     console.log('- AIRTABLE_API_KEY défini:', !!process.env.AIRTABLE_API_KEY);
@@ -1423,7 +1432,8 @@ app.post('/submit-funnel', async (req, res) => {
         const fields = {
           // Métadonnées
           // "created_at": new Date().toISOString(), // Supprimé car c'est un champ calculé par Airtable
-          "status": "New",
+          // Passe à « New » au clic sur le lien de confirmation, jamais avant
+          "status": PENDING_STATUS,
           "reference": reference, // Stockage de la référence dans Airtable
           
           // Informations de contact (déjà validées)
@@ -1583,20 +1593,23 @@ app.post('/submit-funnel', async (req, res) => {
         
         // Avec le test simplifié réussi, on peut maintenant envoyer les données complètes
         try {
+          // typecast : crée l'option « À confirmer » du statut si elle manque encore
           const completeRecord = await base(demandesTableId).create([
             {
               fields: fields
             }
-          ]);
+          ], { typecast: true });
           
           console.log('🎉 SUCCÈS: Données complètes enregistrées dans Airtable!');
           console.log('ID du nouvel enregistrement complet:', completeRecord ? JSON.stringify(completeRecord) : 'Non disponible');
 
-          // Envoi aux partenaires après la réponse au particulier
+          // Après la réponse au particulier : email de confirmation. L'envoi aux
+          // partenaires n'a lieu qu'au clic (request-confirmation.js)
+          requestConfirmation.recordSubmission(req.body.contactInfo);
           const startDispatch = () => {
             const recordId = completeRecord && completeRecord[0] && completeRecord[0].id;
             if (!recordId) return;
-            setImmediate(() => leadDispatch.dispatchRequest(recordId, fields, vehicleDetails || []));
+            setImmediate(() => requestConfirmation.sendConfirmation(fields, vehicleDetails || []));
           };
           
           // Si des véhicules sont présents, les enregistrer dans la table véhicules avec son ID spécifique
@@ -2034,6 +2047,7 @@ app.get('/request/:id', async (req, res) => {
 // Fonction pour mapper les statuts Airtable vers les statuts API
 function mapAirtableStatusToApi(airtableStatus) {
   const statusMap = {
+    [PENDING_STATUS]: 'a-confirmer',
     'New': 'verification',
     'Verification': 'verification', 
     'In Progress': 'verification',

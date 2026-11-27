@@ -432,7 +432,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
     }
   });
 
-  return { dispatchRequest, router, alertAdmin };
+  return { dispatchRequest, router, alertAdmin, loadVehicles };
 }
 
 module.exports = {

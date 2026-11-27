@@ -196,6 +196,21 @@ ${requestRows(summary, reference)}
   };
 }
 
+// 0. Au particulier, juste après le formulaire : confirmer son adresse email.
+// Rien ne part chez les transporteurs avant ce clic (27/11/2026).
+function confirmRequestEmail({ firstName, summary, reference, confirmUrl, validityDays }) {
+  const body = `<p>${firstName ? `Bonjour ${escapeHtml(firstName)},` : 'Bonjour,'}</p>
+<p>Nous avons bien reçu votre demande de devis ${escapeHtml(summary.routeShort)}. Il reste une étape : confirmer que cette adresse email est bien la vôtre.</p>
+${button(confirmUrl, 'Je confirme ma demande')}
+<p>Dès votre clic, nous la transmettons aux transporteurs qui couvrent votre trajet, trois au plus. Sans confirmation, elle n'est envoyée à personne.</p>
+${requestRows(summary, reference)}
+<p style="font-size:13px;color:#777777;">Ce lien est valable ${validityDays} jours. Vous n'avez rien demandé ? Ignorez cet email : aucune donnée ne sera transmise.</p>`;
+  return {
+    subject: `Confirmez votre demande de devis ${summary.routeShort}`,
+    html: layout({ preheader: 'Un clic pour que votre demande parte chez les transporteurs.', title: 'Confirmez votre demande', body }),
+  };
+}
+
 // 6. Interne : aucun partenaire éligible, ou envoi en échec
 function adminAlertEmail({ title, reference, details }) {
   const body = `<p>Demande ${escapeHtml(reference)}.</p><p>${escapeHtml(details)}</p>`;
@@ -207,6 +222,7 @@ function adminAlertEmail({ title, reference, details }) {
 
 module.exports = {
   escapeHtml,
+  confirmRequestEmail,
   newRequestEmail,
   unlockedEmail,
   requestSentEmail,
