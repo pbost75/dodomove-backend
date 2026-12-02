@@ -219,6 +219,12 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
     return setInterval(() => runReminders(), REMINDER_CHECK_MINUTES * 60 * 1000);
   }
 
+  // Sens du trajet, renvoyé à la page de confirmation pour la conversion Google Ads
+  const routeOf = (record) => ({
+    departureCountry: record.fields.departure_country || '',
+    arrivalCountry: record.fields.arrival_country || '',
+  });
+
   const router = express.Router();
   router.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
@@ -238,7 +244,7 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
       const accessKey = requestAccessKey(reference);
 
       if (record.fields.status !== PENDING_STATUS) {
-        return res.json({ success: true, already: true, reference, accessKey });
+        return res.json({ success: true, already: true, reference, accessKey, ...routeOf(record) });
       }
       if (isExpired(record)) {
         return res.status(410).json({ success: false, code: 'expired', error: `Ce lien a expiré : il était valable ${CONFIRM_VALIDITY_DAYS} jours. Refaites une demande, cela prend deux minutes.` });
@@ -258,7 +264,7 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
       const vehicles = await leadDispatch.loadVehicles(reference).catch(() => []);
       setImmediate(() => leadDispatch.dispatchRequest(record.id, fields, vehicles));
 
-      res.json({ success: true, reference, accessKey });
+      res.json({ success: true, reference, accessKey, ...routeOf(record) });
     } catch (error) {
       console.error(`Confirmation en échec pour ${reference}:`, error.message);
       res.status(500).json({ success: false, code: 'server', error: 'Un problème technique empêche la confirmation. Réessayez dans quelques minutes.' });
