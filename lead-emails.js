@@ -148,7 +148,7 @@ function requestSentEmail({ firstName, summary, reference, carriersCount, reques
 ${subtitle('Ce qui va se passer')}
 ${steps([
     'Chaque transporteur étudie votre projet. Dès que l\'un d\'eux s\'engage à vous faire un devis, nous vous envoyons son nom par email.',
-    `Il vous contacte par téléphone ou par email dans les trois jours, en citant votre demande Dodomove ${escapeHtml(reference)}.`,
+    `Il vous contacte par téléphone ou par email sous 24 h, en citant votre demande Dodomove ${escapeHtml(reference)}.`,
     'Vous comparez les devis et choisissez librement. Notre service est gratuit et sans engagement.',
   ])}
 ${subtitle('En attendant')}
@@ -158,7 +158,7 @@ ${button(requestUrl, 'Suivre ma demande')}
 <p style="font-size:13px;color:#777777;">Une question, une erreur dans votre demande ? Répondez simplement à cet email.</p>`;
   return {
     subject: `Votre demande de devis ${summary.routeShort} est transmise`,
-    html: layout({ preheader: `${carriersLabel(carriersCount)} vous contacte${carriersCount > 1 ? 'nt' : ''} dans les trois jours, jamais plus de trois.`, title: 'Votre demande est transmise', body }),
+    html: layout({ preheader: `${carriersLabel(carriersCount)} vous contacte${carriersCount > 1 ? 'nt' : ''} sous 24 h, jamais plus de trois.`, title: 'Votre demande est transmise', body }),
   };
 }
 
@@ -237,7 +237,7 @@ function confirmRequestEmail({ firstName, summary, reference, confirmUrl, validi
   const body = `<p>${firstName ? `Bonjour ${escapeHtml(firstName)},` : 'Bonjour,'}</p>
 <p>${v.intro(route)}</p>
 ${button(confirmUrl, 'Confirmer et envoyer ma demande')}
-<p>Un seul clic suffit. Nous transmettons alors votre demande aux transporteurs qui couvrent votre trajet, trois au plus, et ceux qui s'engagent vous contactent dans les trois jours.</p>
+<p>Un seul clic suffit. Nous transmettons alors votre demande aux transporteurs qui couvrent votre trajet, trois au plus, et ceux qui s'engagent vous contactent sous 24 h.</p>
 <p style="font-size:13px;color:#555555;">Pourquoi cette étape ? Elle protège nos transporteurs des fausses demandes et vous garantit que leurs devis arrivent à la bonne adresse.</p>
 ${requestRows(summary, reference)}
 <p style="font-size:13px;color:#777777;">${closing}</p>`;
