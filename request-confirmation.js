@@ -78,7 +78,7 @@ async function verifyTurnstile(token, remoteIp) {
   }
 }
 
-function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey }) {
+function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey, vehicleEnrichment = null }) {
   const submissions = createCounter();
   const resends = createCounter();
   const confirming = new Set();
@@ -261,8 +261,13 @@ function createRequestConfirmation({ base, resend, leadDispatch, requestAccessKe
       console.log(`Demande ${reference} confirmée par email`);
 
       const fields = { ...record.fields, status: CONFIRMED_STATUS };
-      const vehicles = await leadDispatch.loadVehicles(reference).catch(() => []);
-      setImmediate(() => leadDispatch.dispatchRequest(record.id, fields, vehicles));
+      // Envoi aux partenaires après la réponse : on laisse d'abord finir l'estimation IA des
+      // véhicules (quelques secondes au plus), pour que le résumé transporteur soit complet
+      setImmediate(async () => {
+        if (vehicleEnrichment) await vehicleEnrichment.waitFor(reference).catch(() => {});
+        const vehicles = await leadDispatch.loadVehicles(reference).catch(() => []);
+        leadDispatch.dispatchRequest(record.id, fields, vehicles);
+      });
 
       res.json({ success: true, reference, accessKey, ...routeOf(record) });
     } catch (error) {

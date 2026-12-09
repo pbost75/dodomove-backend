@@ -204,6 +204,10 @@ app.get('/test-airtable', async (req, res) => {
   }
 });
 
+// Brouillons « Terminer plus tard » : une photo compressée (5 Mo au plus) arrive en base64,
+// au-delà de la limite par défaut de 100 ko. Lu ici, avant le lecteur JSON général.
+app.use('/api/drafts', express.json({ limit: '8mb' }));
+
 // Parse JSON bodies
 app.use(express.json());
 
@@ -280,10 +284,22 @@ app.use('/api/unlock', leadDispatch.router);
 
 // Anti-fausses demandes : confirmation par email avant tout envoi aux partenaires (27/11/2026)
 const { createRequestConfirmation, PENDING_STATUS } = require('./request-confirmation');
-const requestConfirmation = createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey });
+// Enrichissement IA des véhicules en arrière-plan (09/12/2026) : coupé sans VEHICLE_ENRICH_ENABLED=true et ANTHROPIC_API_KEY
+const { createVehicleEnrichment, userEnergy, SIZE_CLASS_LABELS } = require('./vehicle-enrichment');
+const vehicleEnrichment = createVehicleEnrichment({ base });
+const requestConfirmation = createRequestConfirmation({ base, resend, leadDispatch, requestAccessKey, vehicleEnrichment });
 app.use('/api/request-confirmation', requestConfirmation.router);
 // Relances à 24, 48 et 72 h des demandes jamais confirmées (passage toutes les 30 min)
 requestConfirmation.startReminderSchedule();
+
+// « Terminer plus tard » et étape photos (lots 1 et 2, 09/12/2026) : table Airtable « Brouillons »
+const { createDrafts } = require('./drafts');
+const drafts = createDrafts({ base, resend, requestAccessKey, alertAdmin: leadDispatch.alertAdmin });
+app.use('/api/drafts', drafts.router);
+// Effacement quotidien (brouillons expirés, photos de plus de 6 mois) : coupé par défaut,
+// RETENTION_SCHEDULE_ENABLED=true pour l'allumer. Sinon : node scripts/retention.js
+const { startRetentionSchedule } = require('./scripts/retention');
+startRetentionSchedule(drafts);
 
 // Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {
@@ -1603,6 +1619,11 @@ app.post('/submit-funnel', async (req, res) => {
           // Après la réponse au particulier : email de confirmation. L'envoi aux
           // partenaires n'a lieu qu'au clic (request-confirmation.js)
           requestConfirmation.recordSubmission(req.body.contactInfo);
+          // Brouillon « Terminer plus tard » ou étape photos : photos recopiées, brouillon converti
+          const draftRecordId = completeRecord && completeRecord[0] && completeRecord[0].id;
+          if (req.body.draftId && draftRecordId) {
+            setImmediate(() => drafts.convertDraft(String(req.body.draftId), draftRecordId, reference));
+          }
           const startDispatch = () => {
             const recordId = completeRecord && completeRecord[0] && completeRecord[0].id;
             if (!recordId) return;
@@ -1656,6 +1677,9 @@ app.post('/submit-funnel', async (req, res) => {
               errors: []
             };
             
+            // Véhicules créés, à compléter ensuite par l'IA (vehicle-enrichment.js)
+            const enrichItems = [];
+
             // Enregistrer chaque véhicule avec la référence de la demande
             for (const vehicle of vehicleDetails) {
               try {
@@ -1680,7 +1704,7 @@ app.post('/submit-funnel', async (req, res) => {
                 
                 // Normaliser le type de véhicule pour s'assurer qu'il est valide
                 const vehicleType = (() => {
-                  const validTypes = ['car', 'motorcycle', 'scooter', 'quad', 'boat', 'other'];
+                  const validTypes = ['car', 'van', 'motorcycle', 'scooter', 'quad', 'boat', 'other'];
                   return validTypes.includes(vehicle.type) ? vehicle.type : 'other';
                 })();
                 
@@ -1705,28 +1729,35 @@ app.post('/submit-funnel', async (req, res) => {
                     return isNaN(numValue) ? 0 : numValue;
                   })(),
                   // Pour les champs numériques, utiliser null plutôt qu'une chaîne vide
-                  "year": null, // Champ optionnel non fourni actuellement
+                  // Année de mise en circulation, demandée par le formulaire depuis l'audit du 09/12/2026
+                  "year": (() => {
+                    const year = Number(vehicle.year);
+                    return Number.isInteger(year) && year >= 1900 && year <= new Date().getFullYear() + 1 ? year : null;
+                  })(),
                   // Traitement des dimensions comme des nombres
                   "length": (() => {
                     const dim = dimensions[0];
                     if (!dim) return null;
                     const cleanDim = typeof dim === 'string' ? dim.replace(/\s/g, '').replace(',', '.') : dim;
                     const numValue = Number(cleanDim);
-                    return isNaN(numValue) ? null : numValue;
+                    // 0 = dimension inconnue (anciens envois « 458×0×0 ») : vide plutôt qu'un faux zéro
+                    return isNaN(numValue) || numValue <= 0 ? null : numValue;
                   })(),
                   "width": (() => {
                     const dim = dimensions[1];
                     if (!dim) return null;
                     const cleanDim = typeof dim === 'string' ? dim.replace(/\s/g, '').replace(',', '.') : dim;
                     const numValue = Number(cleanDim);
-                    return isNaN(numValue) ? null : numValue;
+                    // 0 = dimension inconnue (anciens envois « 458×0×0 ») : vide plutôt qu'un faux zéro
+                    return isNaN(numValue) || numValue <= 0 ? null : numValue;
                   })(),
                   "height": (() => {
                     const dim = dimensions[2];
                     if (!dim) return null;
                     const cleanDim = typeof dim === 'string' ? dim.replace(/\s/g, '').replace(',', '.') : dim;
                     const numValue = Number(cleanDim);
-                    return isNaN(numValue) ? null : numValue;
+                    // 0 = dimension inconnue (anciens envois « 458×0×0 ») : vide plutôt qu'un faux zéro
+                    return isNaN(numValue) || numValue <= 0 ? null : numValue;
                   })(),
                   "weight": null,  // Utiliser null pour ce champ numérique vide
                   "reference": reference  // Ajouter la même référence pour lier avec l'entrée principale
@@ -1737,13 +1768,26 @@ app.post('/submit-funnel', async (req, res) => {
                 console.log('Quote ID utilisé:', quoteId);
                 
                 // Créer l'enregistrement du véhicule dans Airtable
+                // typecast : crée l'option « van » du champ type au premier utilitaire
                 const vehicleRecord = await base(vehiclesTableId).create([
                   {
                     fields: vehicleFields
                   }
-                ]);
+                ], { typecast: true });
                 
                 vehicleResults.success++;
+                enrichItems.push({ recordId: vehicleRecord && vehicleRecord[0] && vehicleRecord[0].id, vehicle });
+                // Motorisation déclarée : écrite à part, car le champ energy peut manquer dans la table
+                // (l'enregistrement du véhicule ne doit pas échouer pour autant)
+                const vehicleExtras = {};
+                if (userEnergy(vehicle)) vehicleExtras.energy = userEnergy(vehicle);
+                const sizeLabel = SIZE_CLASS_LABELS[vehicle.sizeClass || vehicle.size_class];
+                if (sizeLabel) vehicleExtras.size_class = sizeLabel;
+                if (typeof vehicle.runs === 'boolean') vehicleExtras.runs = vehicle.runs ? 'Oui' : 'Non';
+                if (Object.keys(vehicleExtras).length && vehicleRecord && vehicleRecord[0]) {
+                  base(vehiclesTableId).update(vehicleRecord[0].id, vehicleExtras, { typecast: true })
+                    .catch(error => console.warn('Détails du véhicule non enregistrés (motorisation, gabarit, roulant):', error.message));
+                }
                 console.log(`Véhicule ${vehicle.brand} ${vehicle.model} enregistré avec succès`);
                 console.log('ID du véhicule:', vehicleRecord ? JSON.stringify(vehicleRecord) : 'Non disponible');
               } catch (vehicleError) {
@@ -1775,6 +1819,7 @@ app.post('/submit-funnel', async (req, res) => {
                   
                   vehicleResults.success++; // Comptabiliser comme réussi car la version minimale a fonctionné
                   vehicleResults.failed--; // Annuler l'échec précédent
+                  enrichItems.push({ recordId: minimalVehicleRecord && minimalVehicleRecord[0] && minimalVehicleRecord[0].id, vehicle });
                   
                   console.log(`Véhicule ${vehicle.brand} ${vehicle.model} enregistré avec champs minimaux`);
                   console.log('ID du véhicule (minimal):', minimalVehicleRecord ? JSON.stringify(minimalVehicleRecord) : 'Non disponible');
@@ -1787,6 +1832,9 @@ app.post('/submit-funnel', async (req, res) => {
             
             console.log('Traitement des véhicules terminé');
             console.log('Résumé des véhicules:', JSON.stringify(vehicleResults));
+
+            // Arrière-plan : ne retarde pas la réponse et ne peut pas la faire échouer
+            vehicleEnrichment.start(reference, enrichItems);
             
             // Répondre avec le statut final incluant les résultats des véhicules
             startDispatch();

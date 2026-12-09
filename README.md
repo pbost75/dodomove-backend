@@ -78,3 +78,32 @@ Ce backend est déployé sur Railway à l'adresse https://web-production-7b738.u
 | GET | /api/message | Simple message API |
 | POST | /send-email | Traitement des leads du calculateur de volume |
 | POST | /submit-funnel | Traitement des leads du funnel de devis | 
+## Terminer plus tard et étape photos (lots 1 et 2, 09/12/2026)
+
+Code : `drafts.js` (routes `/api/drafts`), modèle d'email `resumeDraftEmail` dans `lead-emails.js`,
+tests `test/drafts.test.js`. Spec : `kompasio/dodomove/site-web/fonction-reprise/SPEC.md` (dossier du studio).
+
+| Méthode et chemin | Rôle |
+|---|---|
+| `POST /api/drafts` | Crée ou met à jour le brouillon (`draftId` facultatif, `email`, `state`, `step`, `stepNumber`, `stepTotal`, `device`, champ piège `website`) et envoie le lien de reprise. 3 emails par heure et 5 par jour par adresse. |
+| `GET /api/drafts/resolve?t=` | Réponses et étape (`active`), `410 expired`, `converted` (avec le lien de suivi) ou `404 unknown`. |
+| `DELETE /api/drafts?t=` | « Effacer mes réponses maintenant » : la ligne est supprimée, photos comprises. |
+| `POST /api/drafts/:draftId/photos` | Une photo compressée (base64, 5 Mo au plus, JPEG/PNG/WebP), envoyée en pièce jointe Airtable. `draftId` = `new` crée un brouillon sans email (7 jours). 10 photos au plus. |
+| `DELETE /api/drafts/:draftId/photos/:attachmentId` | Retire une photo. |
+| `POST /submit-funnel` (existant) | Reçoit `draftId` : photos recopiées dans la demande (`photos`, `nb_photos`, `fichiers_a_effacer_le`), brouillon passé à « converti » et vidé. |
+
+Table Airtable `Brouillons` (nom modifiable par `AIRTABLE_DRAFTS_TABLE`) et champs à ajouter à la
+table des demandes : voir la spec, § 4. Si la table manque, les routes répondent `503` avec un message
+clair (« Cette fonction est momentanément indisponible. Vos réponses restent sur cet appareil. »),
+une alerte part une fois par démarrage à `LEAD_ALERT_EMAIL`, et l'envoi de la demande n'est pas touché.
+
+**Effacement** (`scripts/retention.js`) : brouillons expirés supprimés (30 jours, 7 sans email),
+photos des brouillons convertis retirées un jour après l'envoi, photos des demandes retirées à
+`fichiers_a_effacer_le` (6 mois après l'envoi). Pas planifié par défaut :
+
+```bash
+node scripts/retention.js --dry-run   # compte sans rien effacer
+node scripts/retention.js             # efface
+```
+
+ou `RETENTION_SCHEDULE_ENABLED=true` sur le serveur pour un passage par jour.

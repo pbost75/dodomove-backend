@@ -64,6 +64,7 @@ function summaryRows(summary) {
     ['Volume', summary.volume],
     ['Objets', summary.description],
     ['Véhicules', summary.vehicles],
+    ['Photos', summary.photos],
   ]);
 }
 
@@ -109,6 +110,7 @@ ${rows([
   ])}
 ${summaryRows(summary)}
 <p>${escapeHtml(billing)}</p>
+${summary.photos ? `<p>Les photos jointes par le particulier sont sur la page de la demande : <a href="${escapeHtml(unlockUrl)}" style="color:${NAVY};font-weight:bold;">voir les photos</a>.</p>` : ''}
 <p style="font-size:13px;color:#777777;">Vous pouvez revoir la demande ici : <a href="${escapeHtml(unlockUrl)}" style="color:${NAVY};">${escapeHtml(unlockUrl)}</a></p>`;
   return {
     subject: `Demande débloquée ${reference} : ${contact.name}`,
@@ -247,6 +249,27 @@ ${requestRows(summary, reference)}
   };
 }
 
+// 7. Au particulier : lien « Terminer plus tard » (drafts.js). Pas de prénom : il n'est pas
+// encore connu. Spec : kompasio/dodomove/site-web/fonction-reprise/SPEC.md, § 3.
+function resumeDraftEmail({ route, dateLabel, stepNumber, stepTotal, resumeUrl, eraseUrl, expiresLabel, expiresShort }) {
+  const left = Math.max(1, Number(stepTotal) - Number(stepNumber));
+  const leftText = left > 1 ? `Il reste ${left} questions` : 'Il reste une question';
+  const body = `<p>Bonjour,</p>
+<p>Vos réponses sont gardées. ${leftText} pour recevoir jusqu'à trois devis de transporteurs.</p>
+${rows([
+    ['Trajet', route],
+    ['Date', dateLabel],
+    ['Où vous en êtes', `Étape ${stepNumber} sur ${stepTotal}`],
+  ])}
+${button(resumeUrl, 'Reprendre ma demande')}
+<p style="font-size:13px;color:#777777;margin:0 0 8px 0;">Le lien marche sur téléphone comme sur ordinateur, jusqu'au ${escapeHtml(expiresLabel)}. Ensuite, vos réponses sont effacées.</p>
+<p style="font-size:13px;color:#777777;margin:0;">Ce n'est pas vous ? Ignorez cet email. <a href="${escapeHtml(eraseUrl)}" style="color:#777777;">Effacer mes réponses maintenant</a></p>`;
+  return {
+    subject: route ? `Votre demande ${route} vous attend` : 'Votre demande de devis Dodomove vous attend',
+    html: layout({ preheader: `Vos réponses sont gardées jusqu'au ${expiresShort}. ${leftText}.`, title: 'Reprenez votre demande', body }),
+  };
+}
+
 // 6. Interne : aucun partenaire éligible, ou envoi en échec
 function adminAlertEmail({ title, reference, details }) {
   const body = `<p>Demande ${escapeHtml(reference)}.</p><p>${escapeHtml(details)}</p>`;
@@ -265,4 +288,5 @@ module.exports = {
   customerNotifiedEmail,
   noCarrierEmail,
   adminAlertEmail,
+  resumeDraftEmail,
 };

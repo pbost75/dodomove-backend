@@ -108,7 +108,62 @@ function formatDate(value) {
 }
 
 const HOUSING = { house: 'maison', apartment: 'appartement', office: 'bureau', other: 'autre' };
-const VEHICLE_TYPES = { car: 'voiture', motorcycle: 'moto', scooter: 'scooter', quad: 'quad', boat: 'bateau', other: 'autre' };
+const VEHICLE_TYPES = { car: 'voiture', van: 'utilitaire', motorcycle: 'moto', scooter: 'scooter', quad: 'quad', boat: 'bateau', other: 'autre' };
+// Gabarits proposés par le formulaire (audit de l'étape véhicule, 09/12/2026)
+const SIZE_CLASSES = {
+  city: 'citadine', compact: 'compacte', sedan: 'berline ou break', suv: 'SUV ou monospace',
+  'van-small': 'petit utilitaire', 'van-medium': 'fourgon moyen', 'van-large': 'grand fourgon',
+};
+
+const ENERGY_LABELS = {
+  thermal: 'essence ou diesel', hybrid: 'hybride', phev: 'hybride rechargeable', electric: 'électrique',
+};
+
+// Dimensions en cm : champs Airtable length/width/height, ou chaîne « L×l×h » du formulaire
+function vehicleDimensions(v) {
+  let dims = [v.length, v.width, v.height];
+  if (dims.every(d => d === undefined || d === null) && typeof v.size === 'string') {
+    dims = v.size.split(/[×x*]/).map(d => d.trim());
+  }
+  return dims.map(d => {
+    const n = Number(String(d ?? '').replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  });
+}
+
+// « voiture Peugeot 308 SW, compacte, roule, 2019, valeur 12 000 €, env. 4,4 × 1,8 × 1,5 m »
+// Aucune coordonnée : peut figurer dans l'aperçu envoyé avant déblocage.
+function vehicleLine(v) {
+  const parts = [[VEHICLE_TYPES[v.type] || v.type, v.brand, v.model].filter(Boolean).join(' ')];
+  const sizeClass = SIZE_CLASSES[v.size_class || v.sizeClass];
+  if (sizeClass) parts.push(sizeClass);
+  const runs = v.runs;
+  if (runs === true || runs === 'yes' || runs === 'oui') parts.push('roule');
+  if (runs === false || runs === 'no' || runs === 'non') parts.push('ne roule pas');
+  const year = Number(v.year);
+  if (Number.isInteger(year) && year > 1900) parts.push(String(year));
+  const value = Number(v.value);
+  if (Number.isFinite(value) && value > 0) parts.push(`valeur ${value.toLocaleString('fr-FR')} €`);
+  const dims = vehicleDimensions(v);
+  if (dims.some(Boolean)) {
+    const m = dims.map(d => (d ? (d / 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : '?')).join(' × ');
+    // Origine : dimensions_source (Airtable, écrit par vehicle-enrichment.js) ou dimensionsEstimated (formulaire)
+    const source = v.dimensions_source
+      || (v.dimensionsEstimated === true ? 'gabarit' : v.dimensionsEstimated === false ? 'saisies' : null);
+    if (source === 'saisies') parts.push(`${m} m`);
+    else if (source === 'estimées IA') parts.push(`env. ${m} m (estimé d'après le modèle)`);
+    else if (source === 'gabarit') parts.push(`env. ${m} m (moyenne du gabarit)`);
+    else parts.push(`env. ${m} m`);
+  }
+  // Poids à vide : jamais demandé au particulier, toujours une estimation (vehicle-enrichment.js)
+  const weight = Number(v.weight);
+  if (Number.isFinite(weight) && weight > 0) parts.push(`poids à vide estimé env. ${Math.round(weight).toLocaleString('fr-FR')} kg`);
+  // Motorisation : réponse du formulaire (thermal, hybrid, phev, electric) ou champ Airtable energy
+  // (écrit par vehicle-enrichment.js, la réponse de la personne y prime sur l'estimation IA)
+  const energy = ENERGY_LABELS[v.energy] || v.energy;
+  if (energy && energy !== 'autre/inconnu') parts.push(energy);
+  return parts.filter(Boolean).join(', ');
+}
 
 function place(city, postalCode, country) {
   return [postalCode, city].filter(Boolean).join(' ') + (country ? ` (${country})` : '');
@@ -130,9 +185,7 @@ function buildSummary(fields, vehicles) {
   const volume = fields.has_personal_belongings
     ? (requestVolume(fields) ? `${Number(requestVolume(fields)).toLocaleString('fr-FR')} m³${fields.usedCalculator ? ' (calculateur)' : ''}` : 'non précisé')
     : '';
-  const vehicleText = (vehicles || [])
-    .map(v => [VEHICLE_TYPES[v.type] || v.type, v.brand, v.model].filter(Boolean).join(' '))
-    .join(', ');
+  const vehicleText = (vehicles || []).map(vehicleLine).filter(Boolean).join(' ; ');
   return {
     departure: place(fields.departure_city, fields.departure_postal_code, fields.departure_country),
     arrival: place(fields.arrival_city, fields.arrival_postal_code, fields.arrival_country),
@@ -148,7 +201,30 @@ function buildSummary(fields, vehicles) {
     volume,
     description: stripContactDetails(fields.itemDetails_description),
     vehicles: vehicleText || (fields.has_vehicles ? `${fields.vehicles_count_total || 1} véhicule(s)` : ''),
+    // Étape photos (lot 2) : avant déblocage, seulement le nombre ; les fichiers après
+    photos: photosLabel(fields),
   };
+}
+
+function photosCount(fields) {
+  const attached = Array.isArray(fields.photos) ? fields.photos.length : 0;
+  return attached || Math.max(0, Number(fields.nb_photos) || 0);
+}
+
+function photosLabel(fields) {
+  const n = Array.isArray(fields.photos) ? fields.photos.length : 0;
+  if (!n) return '';
+  return n > 1 ? `${n} photos jointes` : '1 photo jointe';
+}
+
+// Photos de la demande, pour la page de déblocage une fois débloquée. Adresses Airtable :
+// elles expirent d'elles-mêmes au bout de quelques heures, la page les redemande à chaque visite.
+function requestPhotos(fields) {
+  return (Array.isArray(fields.photos) ? fields.photos : []).map(a => ({
+    url: a.url,
+    thumb: a.thumbnails?.large?.url || a.url,
+    filename: a.filename || '',
+  }));
 }
 
 function offerFor(partner, categoryKey) {
@@ -340,6 +416,8 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       expired: !unlocked && d.expire_le && new Date(d.expire_le) < new Date(),
       expiresAt: d.expire_le || null,
       contact: unlocked ? fullContact(request.fields) : null,
+      photosCount: photosCount(request.fields),
+      photos: unlocked ? requestPhotos(request.fields) : [],
       request,
       partner,
       vehicles,
@@ -439,6 +517,8 @@ module.exports = {
   createLeadDispatch,
   priceCategory,
   buildSummary,
+  vehicleLine,
   isEligible,
+  requestPhotos,
   stripContactDetails,
 };

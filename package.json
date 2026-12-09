@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node server.js",
     "bilan": "node scripts/bilan-mensuel.js",
+    "test": "node --test test/*.test.js",
     "dev": "nodemon server.js",
     "railway": "NODE_ENV=production node server.js"
   },
@@ -13,6 +14,7 @@
   "license": "ISC",
   "description": "Backend pour l'application Dodomove",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "airtable": "^0.12.2",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
