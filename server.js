@@ -1333,14 +1333,9 @@ app.post('/submit-funnel', async (req, res) => {
       console.log('Vérification de la connexion à Airtable...');
       
       try {
-        // Vérifier la connexion à Airtable en listant un seul enregistrement
-        // Cela permet de tester la connexion sans créer d'enregistrement de test
-        await base(demandesTableId).select({
-          maxRecords: 1,
-          view: "Grid view"
-        }).firstPage();
+        // Plus de lecture « test de connexion » avant l'écriture (09/12/2026) : elle ajoutait un aller-retour
+        // Airtable à chaque envoi ; une panne Airtable est rattrapée par le catch de la création ci-dessous.
         
-        console.log('✅ TEST RÉUSSI: Connexion à Airtable vérifiée!');
         
         // Si nous arrivons ici, la connexion à Airtable est établie,
         // nous pouvons préparer l'enregistrement complet
@@ -1652,9 +1647,7 @@ app.post('/submit-funnel', async (req, res) => {
               });
             }
             
-            // Attendons un peu pour s'assurer que l'enregistrement principal est bien créé dans Airtable
-            console.log("Attente de 1 seconde pour s'assurer que l'enregistrement principal est bien créé...");
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            // Pas d'attente : create() ne rend la main qu'une fois l'enregistrement écrit, son ID est utilisable.
             
             // Garde une trace des véhicules réussis/échoués
             const vehicleResults = {
