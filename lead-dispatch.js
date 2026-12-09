@@ -157,7 +157,9 @@ function vehicleLine(v) {
   }
   // Poids à vide : jamais demandé au particulier, toujours une estimation (vehicle-enrichment.js)
   const weight = Number(v.weight);
-  if (Number.isFinite(weight) && weight > 0) parts.push(`poids à vide estimé env. ${Math.round(weight).toLocaleString('fr-FR')} kg`);
+  const registeredWeight = Number(v.cg_poids_vide);
+  if (Number.isFinite(registeredWeight) && registeredWeight > 0) parts.push(`poids à vide ${Math.round(registeredWeight).toLocaleString('fr-FR')} kg (carte grise)`);
+  else if (Number.isFinite(weight) && weight > 0) parts.push(`poids à vide estimé env. ${Math.round(weight).toLocaleString('fr-FR')} kg`);
   // Motorisation : réponse du formulaire (thermal, hybrid, phev, electric) ou champ Airtable energy
   // (écrit par vehicle-enrichment.js, la réponse de la personne y prime sur l'estimation IA)
   const energy = ENERGY_LABELS[v.energy] || v.energy;
@@ -241,6 +243,23 @@ function offerFor(partner, categoryKey) {
 
 function expiresLabel(date) {
   return date.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' (heure de Paris)';
+}
+
+// Carte grise (lot 3) : seulement pour un transporteur qui a débloqué la demande
+function requestRegistration(fields) {
+  return (Array.isArray(fields.carte_grise) ? fields.carte_grise : []).map(a => ({
+    url: a.url,
+    thumb: a.thumbnails?.large?.url || a.url,
+    filename: a.filename || '',
+  }));
+}
+
+// « Peugeot 308 » : le véhicule à citer dans l'email n° 4 tant qu'il manque la carte grise
+function vehicleForDossier(fields, vehicles) {
+  if (!fields.has_vehicles || (Array.isArray(fields.carte_grise) && fields.carte_grise.length)) return '';
+  const v = (vehicles || [])[0];
+  if (!v) return 'véhicule';
+  return [v.brand, v.model].filter(Boolean).join(' ') || 'véhicule';
 }
 
 function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
@@ -418,6 +437,8 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       contact: unlocked ? fullContact(request.fields) : null,
       photosCount: photosCount(request.fields),
       photos: unlocked ? requestPhotos(request.fields) : [],
+      registration: unlocked ? requestRegistration(request.fields) : [],
+      registrationStatus: unlocked ? (request.fields.carte_grise_statut || null) : null,
       request,
       partner,
       vehicles,
@@ -498,6 +519,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
         contact.email && sendEmail(contact.email, emails.customerNotifiedEmail({
           firstName: contact.firstName, partnerName: view.partnerName, summary: view.summary,
           reference: view.reference, requestUrl: requestUrl(view.reference),
+          vehicleForDossier: vehicleForDossier(view.request.fields, view.vehicles),
         }), { reply_to: ALERT_EMAIL }),
       ]).then(results => results.forEach(r => r.status === 'rejected' && console.error('Email après déblocage:', r.reason?.message)));
 
@@ -520,5 +542,7 @@ module.exports = {
   vehicleLine,
   isEligible,
   requestPhotos,
+  requestRegistration,
+  vehicleForDossier,
   stripContactDetails,
 };
