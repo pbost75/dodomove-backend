@@ -219,6 +219,25 @@ ${button(unlockUrl, 'Voir la carte grise')}
   };
 }
 
+// Au transporteur qui a débloqué la demande : le particulier a modifié sa demande (page de suivi).
+// Un seul email par tranche de 15 minutes, seulement ce qui change (request-edits.js).
+// Maquette : kompasio/dodomove/site-web/emails/maquettes-2026-12/08-partenaire-demande-mise-a-jour.html
+function requestUpdatedEmail({ contactFirstName, customerName, reference, routeShort, changes, unlockUrl }) {
+  const cell = 'padding:10px 0;border-top:1px solid #E5E7EB;';
+  const lines = changes.map(c => `<tr><td style="${cell}font-size:14px;color:#6B7280;vertical-align:top;width:34%;">${escapeHtml(c.label)}</td>
+<td style="${cell}font-size:15px;color:#252525;"><span style="color:#6B7280;text-decoration:line-through;">${escapeHtml(c.before)}</span> &nbsp;→&nbsp; <strong style="color:${NAVY};">${escapeHtml(c.after)}</strong></td></tr>`).join('');
+  const body = `<p style="margin:0 0 14px 0;">${greeting(contactFirstName)}</p>
+<p style="margin:0 0 14px 0;">${escapeHtml(customerName)} (${escapeHtml(reference)}, ${escapeHtml(routeShort)}) a modifié sa demande. Ce qui change :</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-family:Arial,Helvetica,sans-serif;margin:4px 0 8px 0;border-bottom:1px solid #E5E7EB;">${lines}</table>
+${button(unlockUrl, 'Voir la demande à jour')}
+<p style="margin:0 0 8px 0;font-size:13px;line-height:1.55;color:#6B7280;">Vous recevez cet email parce que vous avez débloqué cette demande. Cette mise à jour n'est pas facturée.</p>`;
+  const preheader = changes.map(c => `${c.label} : ${c.after}`).join(', ');
+  return {
+    subject: `${reference} modifiée`,
+    html: layout({ preheader, title: 'Demande mise à jour', body }),
+  };
+}
+
 // 5. Au particulier : aucun transporteur partenaire sur ce trajet pour l'instant
 function noCarrierEmail({ firstName, summary, reference }) {
   const body = `<p>Bonjour ${escapeHtml(firstName)},</p>
@@ -321,6 +340,7 @@ module.exports = {
   requestSentEmail,
   customerNotifiedEmail,
   registrationAddedEmail,
+  requestUpdatedEmail,
   noCarrierEmail,
   adminAlertEmail,
   resumeDraftEmail,

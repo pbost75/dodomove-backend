@@ -308,6 +308,12 @@ const requestFiles = createRequestFiles({
   alertAdmin: leadDispatch.alertAdmin, vehicleEnrichment,
 });
 app.use('/api/requests', requestFiles.router);
+// Le particulier modifie sa demande depuis la page de suivi (clé k) ; les transporteurs qui
+// l'ont débloquée reçoivent un email regroupé par tranche de 15 minutes (request-edits.js)
+const { createRequestEdits } = require('./request-edits');
+const { requestVolume } = require('./lead-dispatch');
+const requestEdits = createRequestEdits({ base, resend, requestAccessKey });
+app.use('/api/requests', requestEdits.router);
 const { startRetentionSchedule } = require('./scripts/retention');
 startRetentionSchedule(drafts, { requestFiles });
 
@@ -2053,7 +2059,8 @@ app.get('/request/:id', async (req, res) => {
       taxExemption: record.fields['tax_exemption_eligible'] === true ? 'Oui' : 'Non',
       
       hasPersonalEffects: record.fields['has_personal_belongings'] === true,
-      estimatedVolume: record.fields['calculatedVolumeFromCalculator'] || record.fields['userEstimatedVolume'] || record.fields['calculatedVolume'] || 0,
+      // Même règle que l'aperçu transporteur : un volume modifié à la main remplace celui du calculateur
+      estimatedVolume: requestVolume(record.fields) || 0,
       personalEffectsDescription: record.fields['itemDetails_description'] || '',
       imageUrl: '', // Ce champ n'existe pas encore dans Airtable
       
@@ -2095,6 +2102,18 @@ app.get('/request/:id', async (req, res) => {
       hasKey: isValidAccessKey(reference, req.query.k),
       carriersEngaged: requestDetails.carriersEngaged,
     });
+
+    // Modification depuis la page de suivi : valeurs pour pré-remplir les feuilles, avec la clé seulement
+    try {
+      requestDetails.edit = await requestEdits.editState(record, {
+        hasKey: isValidAccessKey(reference, req.query.k),
+        carriersEngaged: requestDetails.carriersEngaged,
+      });
+    } catch (error) {
+      console.warn(`État de modification non calculé (${reference}):`, error.message);
+      requestDetails.edit = { canEdit: false };
+    }
+    requestDetails.canEdit = requestDetails.edit.canEdit === true;
 
     res.json(requestDetails);
   } catch (error) {

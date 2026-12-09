@@ -137,7 +137,8 @@ function vehicleLine(v) {
   const parts = [[VEHICLE_TYPES[v.type] || v.type, v.brand, v.model].filter(Boolean).join(' ')];
   const sizeClass = SIZE_CLASSES[v.size_class || v.sizeClass];
   if (sizeClass) parts.push(sizeClass);
-  const runs = v.runs;
+  // Airtable écrit « Oui » / « Non » (champ runs), le formulaire un booléen
+  const runs = typeof v.runs === 'string' ? v.runs.toLowerCase() : v.runs;
   if (runs === true || runs === 'yes' || runs === 'oui') parts.push('roule');
   if (runs === false || runs === 'no' || runs === 'non') parts.push('ne roule pas');
   const year = Number(v.year);
@@ -539,6 +540,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
 module.exports = {
   createLeadDispatch,
   priceCategory,
+  requestVolume,
   buildSummary,
   vehicleLine,
   isEligible,
