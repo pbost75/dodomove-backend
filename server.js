@@ -207,6 +207,8 @@ app.get('/test-airtable', async (req, res) => {
 // Brouillons « Terminer plus tard » : une photo compressée (5 Mo au plus) arrive en base64,
 // au-delà de la limite par défaut de 100 ko. Lu ici, avant le lecteur JSON général.
 app.use('/api/drafts', express.json({ limit: '8mb' }));
+// Lot 3 : photos et carte grise ajoutées après l'envoi, depuis la page de suivi
+app.use('/api/requests', express.json({ limit: '8mb' }));
 
 // Parse JSON bodies
 app.use(express.json());
@@ -298,8 +300,22 @@ const drafts = createDrafts({ base, resend, requestAccessKey, alertAdmin: leadDi
 app.use('/api/drafts', drafts.router);
 // Effacement quotidien (brouillons expirés, photos de plus de 6 mois) : coupé par défaut,
 // RETENTION_SCHEDULE_ENABLED=true pour l'allumer. Sinon : node scripts/retention.js
+// Lot 3 : ajouter des photos et la carte grise après l'envoi (page de suivi, clé k)
+const { createRequestFiles } = require('./request-files');
+const { createAirtableUploader } = require('./drafts');
+const requestFiles = createRequestFiles({
+  base, resend, requestAccessKey, upload: createAirtableUploader(),
+  alertAdmin: leadDispatch.alertAdmin, vehicleEnrichment,
+});
+app.use('/api/requests', requestFiles.router);
+// Le particulier modifie sa demande depuis la page de suivi (clé k) ; les transporteurs qui
+// l'ont débloquée reçoivent un email regroupé par tranche de 15 minutes (request-edits.js)
+const { createRequestEdits } = require('./request-edits');
+const { requestVolume } = require('./lead-dispatch');
+const requestEdits = createRequestEdits({ base, resend, requestAccessKey });
+app.use('/api/requests', requestEdits.router);
 const { startRetentionSchedule } = require('./scripts/retention');
-startRetentionSchedule(drafts);
+startRetentionSchedule(drafts, { requestFiles });
 
 // Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {
@@ -2043,7 +2059,8 @@ app.get('/request/:id', async (req, res) => {
       taxExemption: record.fields['tax_exemption_eligible'] === true ? 'Oui' : 'Non',
       
       hasPersonalEffects: record.fields['has_personal_belongings'] === true,
-      estimatedVolume: record.fields['calculatedVolumeFromCalculator'] || record.fields['userEstimatedVolume'] || record.fields['calculatedVolume'] || 0,
+      // Même règle que l'aperçu transporteur : un volume modifié à la main remplace celui du calculateur
+      estimatedVolume: requestVolume(record.fields) || 0,
       personalEffectsDescription: record.fields['itemDetails_description'] || '',
       imageUrl: '', // Ce champ n'existe pas encore dans Airtable
       
@@ -2079,6 +2096,24 @@ app.get('/request/:id', async (req, res) => {
       requestDetails.carriersCount = 0;
       requestDetails.carriersEngaged = 0;
     }
+
+    // Lot 3 : photos et carte grise ajoutables depuis la page de suivi (avec la clé seulement)
+    requestDetails.files = await requestFiles.publicState(record, {
+      hasKey: isValidAccessKey(reference, req.query.k),
+      carriersEngaged: requestDetails.carriersEngaged,
+    });
+
+    // Modification depuis la page de suivi : valeurs pour pré-remplir les feuilles, avec la clé seulement
+    try {
+      requestDetails.edit = await requestEdits.editState(record, {
+        hasKey: isValidAccessKey(reference, req.query.k),
+        carriersEngaged: requestDetails.carriersEngaged,
+      });
+    } catch (error) {
+      console.warn(`État de modification non calculé (${reference}):`, error.message);
+      requestDetails.edit = { canEdit: false };
+    }
+    requestDetails.canEdit = requestDetails.edit.canEdit === true;
 
     res.json(requestDetails);
   } catch (error) {

@@ -144,7 +144,16 @@ function carriersLabel(count) {
 }
 
 // 3. Au particulier, dès l'envoi aux transporteurs : demande reçue et transmise
-function requestSentEmail({ firstName, summary, reference, carriersCount, requestUrl }) {
+// hasVehicle : le bloc « Complétez votre demande » propose aussi la carte grise (Pierre, 10/12)
+function completeBlock(requestUrl, hasVehicle) {
+  const what = hasVehicle
+    ? 'Ajoutez la carte grise de votre véhicule et quelques photos de vos affaires'
+    : 'Ajoutez quelques photos de vos affaires';
+  return `${subtitle('Complétez votre demande')}
+<p style="margin:4px 0;">${what} : les transporteurs chiffrent plus juste, et ceux que vous retiendrez auront tout sous la main. C'est sur votre page de suivi, où vous pouvez revenir à tout moment. <a href="${escapeHtml(requestUrl)}#dossier" style="color:${NAVY};font-weight:bold;">Compléter ma demande</a></p>`;
+}
+
+function requestSentEmail({ firstName, summary, reference, carriersCount, requestUrl, hasVehicle = false }) {
   const body = `<p>Bonjour ${escapeHtml(firstName)},</p>
 <p>Votre demande de devis ${escapeHtml(summary.routeShort)} est bien enregistrée. Nous venons de la transmettre à <strong>${carriersLabel(carriersCount)}</strong> qui couvre${carriersCount > 1 ? 'nt' : ''} votre trajet. Jamais plus de trois : vous ne serez pas submergé d'appels.</p>
 ${subtitle('Ce qui va se passer')}
@@ -155,6 +164,7 @@ ${steps([
   ])}
 ${subtitle('En attendant')}
 <p style="margin:4px 0;">Décrochez aux numéros que vous ne connaissez pas ces prochains jours : l'appel peut venir de métropole comme d'outre-mer. Sans nouvelles, jetez un œil à vos courriers indésirables.</p>
+${completeBlock(requestUrl, hasVehicle)}
 ${requestRows(summary, reference)}
 ${button(requestUrl, 'Suivre ma demande')}
 <p style="font-size:13px;color:#777777;">Une question, une erreur dans votre demande ? Répondez simplement à cet email.</p>`;
@@ -165,7 +175,12 @@ ${button(requestUrl, 'Suivre ma demande')}
 }
 
 // 4. Au particulier, à chaque déblocage : un transporteur va le contacter (décision D13)
-function customerNotifiedEmail({ firstName, partnerName, summary, reference, requestUrl }) {
+// vehicleForDossier : « Peugeot 308 » si la demande a un véhicule et pas encore de carte grise (lot 3)
+function customerNotifiedEmail({ firstName, partnerName, summary, reference, requestUrl, vehicleForDossier = '' }) {
+  const dossier = vehicleForDossier
+    ? `${subtitle('Préparez votre dossier')}
+<p style="margin:4px 0;">Il vous demandera la carte grise de votre ${escapeHtml(vehicleForDossier)}. Ajoutez-en une photo depuis votre page de suivi : seuls les transporteurs qui ont retenu votre demande la verront. <a href="${escapeHtml(requestUrl)}#dossier" style="color:${NAVY};font-weight:bold;">Ajouter ma carte grise</a></p>`
+    : '';
   const body = `<p>Bonjour ${escapeHtml(firstName)},</p>
 <p><strong>${escapeHtml(partnerName)}</strong> a étudié votre projet ${escapeHtml(summary.routeShort)} et va vous contacter pour vous proposer un devis, par téléphone ou par email, dans les prochaines 24 heures ouvrées.</p>
 <p>Pour le reconnaître : il se présentera de la part de Dodomove et citera votre demande ${escapeHtml(reference)}.</p>
@@ -177,11 +192,49 @@ ${steps([
     'ce que couvre l\'assurance, et pour quelle valeur ;',
     'ce qui n\'est pas compris : taxes à l\'arrivée, stockage, frais d\'attente au chargement.',
   ])}
+${dossier}
 ${button(requestUrl, 'Suivre ma demande')}
 <p style="font-size:13px;color:#777777;">Pas de nouvelles de ${escapeHtml(partnerName)} d'ici deux jours ouvrés ? Répondez à cet email, nous nous en occupons.</p>`;
   return {
     subject: `${partnerName} va vous contacter pour votre devis`,
     html: layout({ preheader: `Il citera votre demande Dodomove ${reference}.`, title: 'Un transporteur va vous contacter', body }),
+  };
+}
+
+// Au transporteur qui a débloqué la demande : le particulier a ajouté sa carte grise (lot 3).
+// Seuls les transporteurs qui ont débloqué reçoivent cet email.
+function registrationAddedEmail({ customerFirstName, reference, unlockUrl, readLabel = '', mismatch = [], changes = [] }) {
+  const lines = [];
+  if (readLabel) lines.push(`<p>Lu sur la carte grise : <strong>${escapeHtml(readLabel)}</strong>.</p>`);
+  if (changes.length) lines.push(`<p>La demande a été mise à jour : ${changes.map(escapeHtml).join(' ; ')}.</p>`);
+  if (mismatch.length) lines.push(`<p style="color:#b91c1c;"><strong>À vérifier avec le particulier :</strong> ${mismatch.map(escapeHtml).join(' ; ')}. La demande n'a pas été modifiée.</p>`);
+  const body = `<p>Bonjour,</p>
+<p>${escapeHtml(customerFirstName)} a ajouté la carte grise de son véhicule à la demande ${escapeHtml(reference)}.</p>
+${lines.join('\n')}
+${button(unlockUrl, 'Voir la carte grise')}
+<p style="font-size:13px;color:#777777;">Le lien du fichier expire au bout de quelques heures : rouvrez la page de la demande pour l'afficher à nouveau. Gardez ce document pour la réservation, il ne sert à rien d'autre.</p>`;
+  return {
+    subject: `${customerFirstName} a ajouté sa carte grise (${reference})`,
+    html: layout({ preheader: readLabel || 'Le document est sur la page de la demande.', title: 'Carte grise ajoutée', body }),
+  };
+}
+
+// Au transporteur qui a débloqué la demande : le particulier a modifié sa demande (page de suivi).
+// Un seul email par tranche de 15 minutes, seulement ce qui change (request-edits.js).
+// Maquette : kompasio/dodomove/site-web/emails/maquettes-2026-12/08-partenaire-demande-mise-a-jour.html
+function requestUpdatedEmail({ contactFirstName, customerName, reference, routeShort, changes, unlockUrl }) {
+  const cell = 'padding:10px 0;border-top:1px solid #E5E7EB;';
+  const lines = changes.map(c => `<tr><td style="${cell}font-size:14px;color:#6B7280;vertical-align:top;width:34%;">${escapeHtml(c.label)}</td>
+<td style="${cell}font-size:15px;color:#252525;"><span style="color:#6B7280;text-decoration:line-through;">${escapeHtml(c.before)}</span> &nbsp;→&nbsp; <strong style="color:${NAVY};">${escapeHtml(c.after)}</strong></td></tr>`).join('');
+  const body = `<p style="margin:0 0 14px 0;">${greeting(contactFirstName)}</p>
+<p style="margin:0 0 14px 0;">${escapeHtml(customerName)} (${escapeHtml(reference)}, ${escapeHtml(routeShort)}) a modifié sa demande. Ce qui change :</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-family:Arial,Helvetica,sans-serif;margin:4px 0 8px 0;border-bottom:1px solid #E5E7EB;">${lines}</table>
+${button(unlockUrl, 'Voir la demande à jour')}
+<p style="margin:0 0 8px 0;font-size:13px;line-height:1.55;color:#6B7280;">Vous recevez cet email parce que vous avez débloqué cette demande. Cette mise à jour n'est pas facturée.</p>`;
+  const preheader = changes.map(c => `${c.label} : ${c.after}`).join(', ');
+  return {
+    subject: `${reference} modifiée`,
+    html: layout({ preheader, title: 'Demande mise à jour', body }),
   };
 }
 
@@ -286,6 +339,8 @@ module.exports = {
   unlockedEmail,
   requestSentEmail,
   customerNotifiedEmail,
+  registrationAddedEmail,
+  requestUpdatedEmail,
   noCarrierEmail,
   adminAlertEmail,
   resumeDraftEmail,
