@@ -144,7 +144,16 @@ function carriersLabel(count) {
 }
 
 // 3. Au particulier, dès l'envoi aux transporteurs : demande reçue et transmise
-function requestSentEmail({ firstName, summary, reference, carriersCount, requestUrl }) {
+// hasVehicle : le bloc « Complétez votre demande » propose aussi la carte grise (Pierre, 10/12)
+function completeBlock(requestUrl, hasVehicle) {
+  const what = hasVehicle
+    ? 'Ajoutez la carte grise de votre véhicule et quelques photos de vos affaires'
+    : 'Ajoutez quelques photos de vos affaires';
+  return `${subtitle('Complétez votre demande')}
+<p style="margin:4px 0;">${what} : les transporteurs chiffrent plus juste, et ceux que vous retiendrez auront tout sous la main. C'est sur votre page de suivi, où vous pouvez revenir à tout moment. <a href="${escapeHtml(requestUrl)}#dossier" style="color:${NAVY};font-weight:bold;">Compléter ma demande</a></p>`;
+}
+
+function requestSentEmail({ firstName, summary, reference, carriersCount, requestUrl, hasVehicle = false }) {
   const body = `<p>Bonjour ${escapeHtml(firstName)},</p>
 <p>Votre demande de devis ${escapeHtml(summary.routeShort)} est bien enregistrée. Nous venons de la transmettre à <strong>${carriersLabel(carriersCount)}</strong> qui couvre${carriersCount > 1 ? 'nt' : ''} votre trajet. Jamais plus de trois : vous ne serez pas submergé d'appels.</p>
 ${subtitle('Ce qui va se passer')}
@@ -155,6 +164,7 @@ ${steps([
   ])}
 ${subtitle('En attendant')}
 <p style="margin:4px 0;">Décrochez aux numéros que vous ne connaissez pas ces prochains jours : l'appel peut venir de métropole comme d'outre-mer. Sans nouvelles, jetez un œil à vos courriers indésirables.</p>
+${completeBlock(requestUrl, hasVehicle)}
 ${requestRows(summary, reference)}
 ${button(requestUrl, 'Suivre ma demande')}
 <p style="font-size:13px;color:#777777;">Une question, une erreur dans votre demande ? Répondez simplement à cet email.</p>`;

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
-const { createRequestFiles, validateReading, decide, pickVehicle, decodeImage, tidyBrand, REG_STATUS } = require('../request-files');
+const { createRequestFiles, validateReading, proposal, pickVehicle, decodeImage, tidyBrand, REG_STATUS } = require('../request-files');
 const emails = require('../lead-emails');
 const { vehicleForDossier, vehicleLine } = require('../lead-dispatch');
 
@@ -117,34 +117,14 @@ test('tidyBrand met en forme les capitales de la carte grise', () => {
   assert.equal(tidyBrand('Citroën'), 'Citroën');
 });
 
-test('decide corrige le modèle si la marque est la même et la confiance haute', () => {
-  const d = decide(validateReading(GOOD_READING), { fields: { brand: 'peugeot', model: '308', year: 2018, energy: 'essence ou diesel' } });
-  assert.equal(d.status, REG_STATUS.corrected);
-  assert.deepEqual(d.updates, { model: '308 SW', year: 2019, energy: 'diesel' });
-  assert.deepEqual(d.changes, ['Modèle : 308 SW au lieu de 308', 'Année : 2019 au lieu de 2018']);
-});
-
-test('decide signale une autre marque sans rien corriger', () => {
-  const d = decide(validateReading(GOOD_READING), { fields: { brand: 'Renault', model: 'Clio' } });
-  assert.equal(d.status, REG_STATUS.mismatch);
-  assert.deepEqual(d.updates, {});
-});
-
-test('decide ne corrige pas en confiance moyenne', () => {
-  const d = decide(validateReading({ ...GOOD_READING, confidence: 'medium' }), { fields: { brand: 'Peugeot', model: '308' } });
-  assert.equal(d.status, REG_STATUS.mismatch);
-  assert.deepEqual(d.updates, {});
-});
-
-test('decide : illisible ou autre document', () => {
-  assert.equal(decide(validateReading({ ...GOOD_READING, legible: false }), { fields: {} }).status, REG_STATUS.unreadable);
-  assert.equal(decide(validateReading({ ...GOOD_READING, is_registration_certificate: false }), { fields: {} }).status, REG_STATUS.unreadable);
-});
-
-test('decide : identique à la demande = lue', () => {
-  const d = decide(validateReading(GOOD_READING), { fields: { brand: 'Peugeot', model: '308 SW', year: 2019, energy: 'diesel' } });
-  assert.equal(d.status, REG_STATUS.read);
-  assert.deepEqual(d.changes, []);
+test('proposal liste ce qui changerait, marque comprise', () => {
+  const p = proposal(validateReading(GOOD_READING), { fields: { brand: 'peugeot', model: '308', year: 2018, energy: 'essence ou diesel' } });
+  assert.deepEqual(p.updates, { model: '308 SW', year: 2019, energy: 'diesel' });
+  assert.deepEqual(p.changes, ['Modèle : 308 SW au lieu de 308', 'Année : 2019 au lieu de 2018']);
+  assert.equal(p.sameBrand, true);
+  const other = proposal(validateReading(GOOD_READING), { fields: { brand: 'Renault', model: 'Clio' } });
+  assert.equal(other.sameBrand, false);
+  assert.equal(other.updates.brand, 'Peugeot');
 });
 
 test('pickVehicle prend le véhicule de la même marque', () => {
@@ -202,44 +182,50 @@ test('photo refusée au-delà de 10 et avant confirmation', async () => {
   } finally { await pending.close(); }
 });
 
-test('carte grise refusée tant qu’aucun transporteur n’a débloqué', async () => {
-  const s = await serve(fakeWorld({ unlocked: 0 }));
-  try {
-    const r = await s.post(`/${REF}/files?k=${KEY}`, { type: 'carte_grise', image: JPEG });
-    assert.equal(r.status, 409);
-    assert.equal(r.body.code, 'not_engaged');
-  } finally { await s.close(); }
-});
-
-test('carte grise lue : véhicule corrigé, transporteur prévenu, rien d’identifiant demandé', async () => {
+test('carte grise lue : rien n’est corrigé avant l’accord du particulier', async () => {
   const world = fakeWorld({ unlocked: 2 });
   const client = fakeClient(GOOD_READING);
   const s = await serve(world, { client });
   try {
     const r = await s.post(`/${REF}/files?k=${KEY}`, { type: 'carte_grise', image: JPEG });
     assert.equal(r.status, 200);
-    assert.equal(r.body.registration.status, 'corrigée');
+    assert.equal(r.body.registration.status, 'à confirmer');
     assert.equal(r.body.registration.read, 'Peugeot 308 SW, 2019, diesel');
+    assert.deepEqual(r.body.registration.changes, ['Modèle : 308 SW au lieu de 308', 'Année : 2019 au lieu de 2018']);
     const v = world.tables.tblVffkJ0XQx5wB9L.get('recVEH00000000001');
-    assert.equal(v.model, '308 SW');
-    assert.equal(v.cg_poids_vide, 1320);
-    assert.equal(world.tables.tblic0CaPaaKZwouK.get('recREQ00000000001').carte_grise_statut, 'corrigée');
+    assert.equal(v.model, '308');
+    assert.equal(v.cg_modele, '308 SW');
+    assert.equal(world.sent.length, 0);
+    assert.match(client.calls[0].system, /Never output/);
+    assert.equal(client.calls[0].messages[0].content[0].type, 'image');
+
+    const ok = await s.post(`/${REF}/files/carte-grise/confirm?k=${KEY}`, { accepted: true });
+    assert.equal(ok.body.registration.status, 'corrigée');
+    assert.equal(world.tables.tblVffkJ0XQx5wB9L.get('recVEH00000000001').model, '308 SW');
     await new Promise(r2 => setTimeout(r2, 20));
     assert.equal(world.sent.length, 2);
     assert.match(world.sent[0].subject, /Marie a ajouté sa carte grise/);
-    assert.match(client.calls[0].system, /Never output/);
-    assert.equal(client.calls[0].messages[0].content[0].type, 'image');
   } finally { await s.close(); }
 });
 
-test('carte grise d’une autre marque : signalée, demande inchangée, alerte', async () => {
+test('carte grise contestée : demande inchangée, écart signalé, alerte', async () => {
   const world = fakeWorld();
   const s = await serve(world, { client: fakeClient({ ...GOOD_READING, brand: 'RENAULT', model: 'CLIO' }) });
   try {
     const r = await s.post(`/${REF}/files?k=${KEY}`, { type: 'carte_grise', image: JPEG });
-    assert.equal(r.body.registration.status, 'écart signalé');
+    assert.equal(r.body.registration.sameBrand, false);
+    const no = await s.post(`/${REF}/files/carte-grise/confirm?k=${KEY}`, { accepted: false });
+    assert.equal(no.body.registration.status, 'écart signalé');
     assert.equal(world.tables.tblVffkJ0XQx5wB9L.get('recVEH00000000001').model, '308');
     assert.equal(s.alerts.length, 1);
+  } finally { await s.close(); }
+});
+
+test('carte grise acceptée dès l’envoi, sans transporteur', async () => {
+  const s = await serve(fakeWorld({ unlocked: 0 }), { enabled: false });
+  try {
+    const r = await s.post(`/${REF}/files?k=${KEY}`, { type: 'carte_grise', image: JPEG });
+    assert.equal(r.status, 200);
   } finally { await s.close(); }
 });
 

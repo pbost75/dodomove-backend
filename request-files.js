@@ -37,7 +37,7 @@ const UNLOCKED = 'Débloqué';
 const READ_MODEL = 'claude-sonnet-5-5';
 const READ_TIMEOUT_MS = 30000;
 
-const REG_STATUS = { read: 'lue', corrected: 'corrigée', mismatch: 'écart signalé', unreadable: 'illisible' };
+const REG_STATUS = { pending: 'à confirmer', read: 'lue', corrected: 'corrigée', mismatch: 'écart signalé', unreadable: 'illisible' };
 const ENERGIES = ['essence', 'diesel', 'hybride', 'hybride rechargeable', 'électrique', 'autre/inconnu'];
 
 // Ce que le modèle peut rendre : les caractéristiques du véhicule, rien qui identifie la personne
@@ -154,52 +154,35 @@ function pickVehicle(vehicles, reading) {
   return vehicles.length === 1 ? vehicles[0] : (vehicles.find(v => !v.fields.cg_marque) || vehicles[0]);
 }
 
-// Décide quoi faire de la lecture. Ne corrige que si la confiance est haute et la marque identique
-// (ou absente de la demande) ; sinon l'écart est signalé, la demande ne bouge pas.
-function decide(reading, vehicle) {
-  if (!reading || !reading.isCertificate || !reading.legible || !reading.brand || !reading.model) {
-    return { status: REG_STATUS.unreadable, updates: {}, changes: [], mismatch: [] };
-  }
-  if (!vehicle) return { status: REG_STATUS.read, updates: {}, changes: [], mismatch: [] };
-  const v = vehicle.fields || {};
-  const declaredBrand = normalize(v.brand);
-  const brandMatches = !declaredBrand || declaredBrand === normalize(reading.brand);
-  const changes = [];
+// Ce que la lecture changerait dans la demande, montré au particulier qui confirme (lot 3, retour de
+// Pierre du 10/12 : rien n'est corrigé sans son accord). Marque comprise : c'est lui qui tranche.
+function proposal(reading, vehicle) {
+  const v = vehicle?.fields || {};
   const updates = {};
-  const describe = (label, before, after) => (before ? `${label} : ${after} au lieu de ${before}` : `${label} : ${after}`);
-
-  if (!brandMatches) {
-    return {
-      status: REG_STATUS.mismatch,
-      updates: {},
-      changes: [],
-      mismatch: [`Marque : ${reading.brand} sur la carte grise, ${v.brand} dans la demande`],
-    };
+  const changes = [];
+  const line = (label, before, after) => (before ? `${label} : ${after} au lieu de ${before}` : `${label} : ${after}`);
+  if (reading.brand && normalize(v.brand) !== normalize(reading.brand)) {
+    updates.brand = reading.brand; changes.push(line('Marque', tidyBrand(v.brand), reading.brand));
   }
-  if (normalize(v.model) !== normalize(reading.model)) {
-    changes.push(describe('Modèle', cleanText(v.model), reading.model));
-    updates.model = reading.model;
-  }
-  if (!v.brand) {
-    changes.push(describe('Marque', '', reading.brand));
-    updates.brand = reading.brand;
+  if (reading.model && normalize(v.model) !== normalize(reading.model)) {
+    updates.model = reading.model; changes.push(line('Modèle', cleanText(v.model), reading.model));
   }
   if (reading.year && Number(v.year) !== reading.year) {
-    changes.push(describe('Année', v.year ? String(v.year) : '', String(reading.year)));
-    updates.year = reading.year;
+    updates.year = reading.year; changes.push(line('Année', v.year ? String(v.year) : '', String(reading.year)));
   }
-  if (reading.energy !== 'autre/inconnu' && v.energy !== reading.energy) {
-    if (!energyMatches(v.energy, reading.energy) && reading.confidence !== 'high') {
-      return { status: REG_STATUS.mismatch, updates: {}, changes: [], mismatch: [`Énergie : ${reading.energy} sur la carte grise, ${v.energy} dans la demande`] };
-    }
-    if (v.energy && v.energy !== 'autre/inconnu' && v.energy !== 'essence ou diesel') changes.push(describe('Énergie', v.energy, reading.energy));
+  if (reading.energy && reading.energy !== 'autre/inconnu' && v.energy !== reading.energy) {
     updates.energy = reading.energy;
+    if (!energyMatches(v.energy, reading.energy)) changes.push(line('Énergie', v.energy && v.energy !== 'autre/inconnu' ? v.energy : '', reading.energy));
   }
-  if (reading.confidence !== 'high' && (updates.model || updates.year)) {
-    // Lisible mais pas certaine : on signale, on ne corrige pas
-    return { status: REG_STATUS.mismatch, updates: {}, changes: [], mismatch: changes };
-  }
-  return { status: changes.length ? REG_STATUS.corrected : REG_STATUS.read, updates, changes, mismatch: [] };
+  return { updates, changes, sameBrand: !v.brand || normalize(v.brand) === normalize(reading.brand) };
+}
+
+// Lecture gardée sur la ligne véhicule (cg_*) → objet de lecture
+function readingFromVehicle(fields) {
+  return {
+    brand: fields.cg_marque || '', model: fields.cg_modele || '', year: Number(fields.cg_premiere_immat) || null,
+    energy: fields.cg_energie || 'autre/inconnu',
+  };
 }
 
 function readingLabel(fields) {
@@ -315,8 +298,27 @@ function createRequestFiles({
     }));
   }
 
-  // Carte grise : lecture, correction ou signalement, puis email aux transporteurs qui ont débloqué
-  async function handleRegistration(record, image, sends, now) {
+  // Applique la correction (après accord du particulier), recalcule les dimensions si le modèle change
+  async function applyCorrection(vehicle, updates) {
+    if (!Object.keys(updates).length) return;
+    const v = vehicle.fields;
+    if (updates.model && vehicleEnrichment?.enabled?.() && v.dimensions_source !== 'saisies') {
+      await vehicleEnrichment.enrichOne({
+        recordId: vehicle.id,
+        vehicle: {
+          type: v.type, brand: updates.brand || v.brand, model: updates.model, year: updates.year || v.year,
+          size: [v.length, v.width, v.height].every(Boolean) ? `${v.length}×${v.width}×${v.height}` : '',
+          dimensionsEstimated: true,
+        },
+      }).catch(error => logger.error('Nouvel estimatif après carte grise en échec:', error?.message));
+    }
+    await base(VEHICLES_TABLE).update(vehicle.id, updates, { typecast: true });
+  }
+
+  // Carte grise ajoutée : lecture, gardée sur la ligne véhicule (cg_*) sans rien corriger.
+  // Si elle est lisible, le particulier confirme (« à confirmer ») ; sinon les transporteurs qui ont
+  // débloqué sont prévenus tout de suite.
+  async function handleRegistration(record, image, sends) {
     const fields = record.fields;
     let reading = null;
     if (readingEnabled()) {
@@ -326,60 +328,62 @@ function createRequestFiles({
         logger.error(`Lecture de carte grise en échec (${fields.reference}):`, error?.status || '', error?.message);
       }
     }
+    const usable = reading && reading.isCertificate && reading.legible && reading.brand && reading.model;
     const vehicles = await loadVehicles(fields.reference);
     const vehicle = pickVehicle(vehicles, reading);
-    const decision = reading ? decide(reading, vehicle) : { status: null, updates: {}, changes: [], mismatch: [] };
+    let status = reading ? REG_STATUS.unreadable : null;
+    let preview = { changes: [], sameBrand: true };
 
-    if (vehicle && reading && decision.status !== REG_STATUS.unreadable) {
-      const cg = {
-        cg_marque: reading.brand,
-        cg_modele: reading.model,
-        cg_premiere_immat: reading.year,
-        cg_genre: reading.genre,
-        cg_carrosserie: reading.body,
-        cg_energie: reading.energy,
-        cg_poids_vide: reading.emptyMass,
-        cg_ecarts: [...decision.changes, ...decision.mismatch].join('\n'),
-      };
-      try {
-        // Nouvel estimatif des dimensions avec le modèle exact, avant d'écrire la lecture (elle prime)
-        if (decision.updates.model && vehicleEnrichment?.enabled?.() && vehicle.fields.dimensions_source !== 'saisies') {
-          const v = vehicle.fields;
-          await vehicleEnrichment.enrichOne({
-            recordId: vehicle.id,
-            vehicle: {
-              type: v.type, brand: decision.updates.brand || v.brand, model: decision.updates.model,
-              year: decision.updates.year || v.year,
-              size: [v.length, v.width, v.height].every(Boolean) ? `${v.length}×${v.width}×${v.height}` : '',
-              dimensionsEstimated: true,
-            },
-          });
-        }
-        await base(VEHICLES_TABLE).update(vehicle.id, { ...cg, ...decision.updates }, { typecast: true });
-      } catch (error) {
-        logger.error(`Écriture de la lecture de carte grise en échec (${fields.reference}):`, error.message);
-      }
+    if (usable && vehicle) {
+      await base(VEHICLES_TABLE).update(vehicle.id, {
+        cg_marque: reading.brand, cg_modele: reading.model, cg_premiere_immat: reading.year, cg_genre: reading.genre,
+        cg_carrosserie: reading.body, cg_energie: reading.energy, cg_poids_vide: reading.emptyMass, cg_ecarts: '',
+      }, { typecast: true }).catch(error => logger.error(`Lecture de carte grise non écrite (${fields.reference}):`, error.message));
+      preview = proposal(reading, vehicle);
+      status = REG_STATUS.pending;
+    } else if (usable) {
+      status = REG_STATUS.read;
     }
-    if (decision.status) {
-      await base(REQUESTS_TABLE).update(record.id, { carte_grise_statut: decision.status }, { typecast: true })
-        .catch(error => logger.error('Statut de carte grise non écrit:', error.message));
-    }
-    if (decision.status === REG_STATUS.mismatch) {
-      alertAdmin('Carte grise différente de la demande', fields.reference,
-        `${decision.mismatch.join(' ; ')}. La demande n'a pas été corrigée ; les transporteurs qui l'ont débloquée sont prévenus.`).catch(() => {});
-    }
-    // Les transporteurs n'attendent pas la réponse au particulier
-    notifyCarriers({ sends, fields, reading, decision }).catch(() => {});
+    await base(REQUESTS_TABLE).update(record.id, { carte_grise_statut: status }, { typecast: true })
+      .catch(error => logger.error('Statut de carte grise non écrit:', error.message));
+    if (status !== REG_STATUS.pending) notifyCarriers({ sends, fields, reading: null, decision: { status, changes: [], mismatch: [] } }).catch(() => {});
 
-    logger.log(`Carte grise ajoutée à ${fields.reference} : ${decision.status || 'non lue (lecture coupée)'}${decision.changes.length ? ` (${decision.changes.join(' ; ')})` : ''}`);
+    logger.log(`Carte grise ajoutée à ${fields.reference} : ${status || 'non lue (lecture coupée)'}`);
     return {
-      status: decision.status,
-      addedAt: new Date(now).toISOString(),
-      read: reading && decision.status !== REG_STATUS.unreadable ? readingLabel({
-        cg_marque: reading.brand, cg_modele: reading.model, cg_premiere_immat: reading.year, cg_energie: reading.energy,
-      }) : '',
-      changes: decision.changes,
+      status,
+      addedAt: new Date(clock()).toISOString(),
+      read: usable ? readingLabel({ cg_marque: reading.brand, cg_modele: reading.model, cg_premiere_immat: reading.year, cg_energie: reading.energy }) : '',
+      changes: preview.changes,
+      sameBrand: preview.sameBrand,
     };
+  }
+
+  // Réponse du particulier à « Est-ce bien votre véhicule ? »
+  async function confirmRegistration(record, accepted) {
+    const fields = record.fields;
+    const vehicles = await loadVehicles(fields.reference);
+    const vehicle = vehicles.find(v => v.fields.cg_marque);
+    if (!vehicle) return { status: fields.carte_grise_statut || null, read: '', changes: [] };
+    const reading = readingFromVehicle(vehicle.fields);
+    const { updates, changes } = proposal(reading, vehicle);
+    let status;
+    if (accepted) {
+      await applyCorrection(vehicle, updates);
+      status = changes.length ? REG_STATUS.corrected : REG_STATUS.read;
+      await base(VEHICLES_TABLE).update(vehicle.id, { cg_ecarts: changes.join('\n') });
+    } else {
+      status = REG_STATUS.mismatch;
+      await base(VEHICLES_TABLE).update(vehicle.id, { cg_ecarts: `Le particulier dit que la lecture est fausse.\n${changes.join('\n')}`.trim() });
+      alertAdmin('Carte grise : lecture contestée', fields.reference,
+        `Lu : ${readingLabel(vehicle.fields)}. Le particulier dit que ce n'est pas son véhicule. Demande non modifiée.`).catch(() => {});
+    }
+    await base(REQUESTS_TABLE).update(record.id, { carte_grise_statut: status }, { typecast: true });
+    const sends = await unlockedSends(record.id);
+    notifyCarriers({
+      sends, fields, reading: accepted ? reading : null,
+      decision: { status, changes: accepted ? changes : [], mismatch: accepted ? [] : ['le particulier signale que la lecture automatique est fausse'] },
+    }).catch(() => {});
+    return { status, read: readingLabel(vehicle.fields), changes: accepted ? changes : [] };
   }
 
   // État des fichiers pour la page de suivi. Sans clé valable : rien qu'un compteur.
@@ -391,7 +395,9 @@ function createRequestFiles({
       photosCount: photos.length,
       maxPhotos: MAX_PHOTOS,
       canAddPhotos: hasKey && confirmed && photos.length < MAX_PHOTOS,
-      canAddRegistration: hasKey && f.has_vehicles === true && carriersEngaged > 0,
+      // Carte grise proposée dès l'envoi s'il y a un véhicule (Pierre, 10/12) ; les transporteurs ne la
+      // voient qu'après avoir débloqué la demande
+      canAddRegistration: hasKey && confirmed && f.has_vehicles === true,
       photos: [],
       vehicleLabel: '',
       registration: null,
@@ -409,8 +415,10 @@ function createRequestFiles({
             addedAt: f.carte_grise_ajoutee_le || null,
             status: f.carte_grise_statut || null,
             read: read ? readingLabel(read.fields) : '',
-            changes: f.carte_grise_statut === REG_STATUS.corrected && read?.fields.cg_ecarts
-              ? String(read.fields.cg_ecarts).split('\n').filter(Boolean) : [],
+            changes: f.carte_grise_statut === REG_STATUS.pending && read
+              ? proposal(readingFromVehicle(read.fields), read).changes
+              : f.carte_grise_statut === REG_STATUS.corrected && read?.fields.cg_ecarts
+                ? String(read.fields.cg_ecarts).split('\n').filter(Boolean) : [],
           };
         }
       } catch (error) {
@@ -492,9 +500,6 @@ function createRequestFiles({
         return res.status(409).json({ success: false, code: 'no_vehicle', error: 'Cette demande ne comporte pas de véhicule.' });
       }
       const sends = await unlockedSends(record.id);
-      if (!sends.length) {
-        return res.status(409).json({ success: false, code: 'not_engaged', error: 'La carte grise s’ajoute une fois qu’un transporteur a retenu votre demande.' });
-      }
       const previous = Array.isArray(f.carte_grise) ? f.carte_grise.map(a => a.id) : [];
       const attachments = await upload(record.id, 'carte_grise', {
         base64: image.bytes.toString('base64'),
@@ -509,7 +514,7 @@ function createRequestFiles({
         carte_grise_ajoutee_le: new Date(now).toISOString(),
         carte_grise_statut: null,
       });
-      const registration = await handleRegistration(record, image, sends, now);
+      const registration = await handleRegistration(record, image, sends);
       return res.json({ success: true, type, registration });
     } catch (error) {
       if (error?.statusCode && error.statusCode < 500) {
@@ -523,6 +528,50 @@ function createRequestFiles({
     }
   });
 
+  async function ownRequest(req, res) {
+    const { reference } = req.params;
+    if (!REFERENCE_PATTERN.test(reference || '') || !isValidAccessKey(reference, req.query.k)) {
+      res.status(403).json({ success: false, code: 'forbidden', error: 'Ouvrez la page depuis votre email.' });
+      return null;
+    }
+    const record = await findRequest(reference);
+    if (!record) res.status(404).json({ success: false, code: 'unknown', error: 'Demande introuvable.' });
+    return record;
+  }
+
+  // « Est-ce bien votre véhicule ? » : oui = la demande est corrigée, non = écart signalé
+  router.post('/:reference/files/carte-grise/confirm', async (req, res) => {
+    try {
+      const record = await ownRequest(req, res);
+      if (!record) return;
+      if (record.fields.carte_grise_statut !== REG_STATUS.pending) {
+        return res.status(409).json({ success: false, code: 'not_pending', error: 'Rien à confirmer.' });
+      }
+      const registration = await confirmRegistration(record, req.body?.accepted === true);
+      return res.json({ success: true, registration: { ...registration, addedAt: record.fields.carte_grise_ajoutee_le || null } });
+    } catch (error) {
+      logger.error(`Confirmation de carte grise en échec (${req.params.reference}):`, error?.message);
+      return res.status(500).json({ success: false, code: 'server', error: 'Un problème technique empêche la confirmation. Réessayez.' });
+    }
+  });
+
+  // Supprimer la carte grise (mauvais fichier) : le fichier part, les corrections déjà faites restent
+  router.delete('/:reference/files/carte-grise', async (req, res) => {
+    try {
+      const record = await ownRequest(req, res);
+      if (!record) return;
+      await base(REQUESTS_TABLE).update(record.id, { carte_grise: [], carte_grise_ajoutee_le: null, carte_grise_statut: null });
+      const vehicles = await loadVehicles(record.fields.reference);
+      await Promise.all(vehicles.filter(v => v.fields.cg_marque).map(v => base(VEHICLES_TABLE).update(v.id, {
+        cg_marque: '', cg_modele: '', cg_premiere_immat: null, cg_genre: '', cg_carrosserie: '', cg_energie: '', cg_poids_vide: null, cg_ecarts: '',
+      })));
+      return res.json({ success: true });
+    } catch (error) {
+      logger.error(`Suppression de carte grise en échec (${req.params.reference}):`, error?.message);
+      return res.status(500).json({ success: false, code: 'server', error: 'La suppression n’a pas pu se faire. Réessayez.' });
+    }
+  });
+
   return { router, publicState, purgeRegistrations, readRegistration };
 }
 
@@ -530,7 +579,7 @@ module.exports = {
   createRequestFiles,
   // Exposés pour les tests
   validateReading,
-  decide,
+  proposal,
   pickVehicle,
   decodeImage,
   readingLabel,

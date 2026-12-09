@@ -379,6 +379,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       if (sent > 0) {
         await emailCustomer(fields, emails.requestSentEmail({
           firstName: fields.contact_first_name || '', summary, reference, carriersCount: sent, requestUrl: requestUrl(reference),
+          hasVehicle: fields.has_vehicles === true,
         }));
       }
       return { sent };
