@@ -204,6 +204,8 @@ function buildSummary(fields, vehicles) {
     volume,
     description: stripContactDetails(fields.itemDetails_description),
     vehicles: vehicleText || (fields.has_vehicles ? `${fields.vehicles_count_total || 1} véhicule(s)` : ''),
+    // Pour l'objet de l'email au transporteur (« 25 m³ + 1 véhicule »)
+    vehiclesCount: (vehicles || []).length || (fields.has_vehicles ? Number(fields.vehicles_count_total) || 1 : 0),
     // Étape photos (lot 2) : avant déblocage, seulement le nombre ; les fichiers après
     photos: photosLabel(fields),
   };
@@ -380,7 +382,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       if (sent > 0) {
         await emailCustomer(fields, emails.requestSentEmail({
           firstName: fields.contact_first_name || '', summary, reference, carriersCount: sent, requestUrl: requestUrl(reference),
-          hasVehicle: fields.has_vehicles === true,
+          hasVehicle: fields.has_vehicles === true, vehicleName: vehicleForDossier(fields, vehicles),
         }));
       }
       return { sent };

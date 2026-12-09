@@ -187,7 +187,7 @@ test('email de reprise : objet, préheader, un seul bouton, lien d\'effacement',
   assert.equal(subject, 'Votre demande Paris → Saint-Pierre vous attend');
   assert.match(html, /Vos réponses sont gardées jusqu&#39;au 8 janvier\. Il reste 8 questions\./);
   assert.match(html, /Étape 6 sur 14/);
-  assert.equal((html.match(/Reprendre ma demande/g) || []).length, 1);
+  assert.equal((html.match(/Reprendre où j&#39;en étais/g) || []).length, 1);
   assert.match(html, /Effacer mes réponses maintenant/);
   const noRoute = emails.resumeDraftEmail({ route: '', stepNumber: 2, stepTotal: 15, resumeUrl: 'x', eraseUrl: 'y', expiresLabel: 'z', expiresShort: 'z' });
   assert.equal(noRoute.subject, 'Votre demande de devis Dodomove vous attend');
@@ -442,7 +442,7 @@ test('aperçu transporteur : « N photos jointes » sans fichiers ; fichiers apr
   assert.match(preview.html, /2 photos jointes/);
   assert.ok(!preview.html.includes('u1'));
   const unlocked = emails.unlockedEmail({ contactFirstName: '', summary, contact: { name: 'M D' }, offer: { free: true }, reference: 'DM-1', unlockUrl: 'https://x/debloquer/t' });
-  assert.match(unlocked.html, /voir les photos/);
+  assert.match(unlocked.html, /Ouvrir la demande et ses photos/);
 });
 
 test('createAirtableUploader : bonne adresse, clé en en-tête, erreur lisible', async () => {

@@ -254,7 +254,7 @@ test('un seul email regroupé, aux seuls transporteurs qui ont débloqué', asyn
     assert.equal(result.sent, 2);
     assert.deepEqual(world.mails.map(m => m.to).sort(), ['t0@exemple.fr', 't1@exemple.fr']);
     const mail = world.mails.find(m => m.to === 't0@exemple.fr');
-    assert.equal(mail.subject, `${REF} modifiée : date de départ et volume`);
+    assert.equal(mail.subject, `Marie Lefèvre a mis à jour sa demande (${REF})`);
     assert.match(mail.html, /Bonjour Julien,/);
     assert.match(mail.html, /Marie Lefèvre \(DM-251209-001, Paris → Saint-Pierre\) a modifié sa demande/);
     // Avant le plus ancien, après le plus récent
@@ -300,7 +300,7 @@ test('le délai écoulé déclenche l’envoi', async () => {
     await s.timers[0].fn();
     await new Promise(r => setImmediate(r));
     assert.equal(world.mails.length, 1);
-    assert.equal(world.mails[0].subject, `${REF} modifiée : message`);
+    assert.equal(world.mails[0].subject, `Marie Lefèvre a mis à jour sa demande (${REF})`);
   } finally { await s.close(); }
 });
 

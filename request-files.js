@@ -21,6 +21,7 @@ const emails = require('./lead-emails');
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
 const VEHICLES_TABLE = 'tblVffkJ0XQx5wB9L';
 const DISPATCH_TABLE = process.env.AIRTABLE_DISPATCH_TABLE || 'Envois';
+const PARTNERS_TABLE = process.env.AIRTABLE_PARTNERS_TABLE || 'Partenaires';
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
 const SENDER = 'Dodomove <hello@dodomove.fr>';
 const REPLY_TO = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
@@ -280,13 +281,32 @@ function createRequestFiles({
     if (error) throw new Error(`Resend: ${error.message || JSON.stringify(error)}`);
   }
 
+  // Prénom du contact chez le transporteur (fiche partenaire), pour le saluer ; vide si introuvable
+  async function partnerFirstName(send) {
+    const id = (send.fields.partenaire || [])[0];
+    if (!id) return '';
+    try {
+      const partner = await base(PARTNERS_TABLE).find(id);
+      return partner?.fields?.prenom_contact || '';
+    } catch {
+      return '';
+    }
+  }
+
   // Prévient les transporteurs qui ont débloqué la demande, et eux seuls
   async function notifyCarriers({ sends, fields, reading, decision }) {
-    await Promise.allSettled(sends.map(send => {
+    const customerName = [fields.contact_first_name, fields.contact_last_name].filter(Boolean).join(' ');
+    const routeShort = (fields.departure_city || fields.departure_country) && (fields.arrival_city || fields.arrival_country)
+      ? `${fields.departure_city || fields.departure_country} → ${fields.arrival_city || fields.arrival_country}`
+      : '';
+    await Promise.allSettled(sends.map(async send => {
       const s = send.fields;
       if (!s.email_partenaire || !s.lien) return null;
       return sendEmail(s.email_partenaire, emails.registrationAddedEmail({
         customerFirstName: fields.contact_first_name || 'Le particulier',
+        customerName,
+        routeShort,
+        contactFirstName: await partnerFirstName(send),
         reference: fields.reference,
         unlockUrl: `${FUNNEL_URL}/debloquer/${s.lien}`,
         readLabel: reading && decision.status !== REG_STATUS.unreadable ? readingLabel({
