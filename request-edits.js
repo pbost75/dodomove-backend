@@ -526,7 +526,7 @@ function createRequestEdits({
           changes,
           unlockUrl: `${FUNNEL_URL}/debloquer/${send.fields.lien}`,
         });
-        const { error } = await resend.emails.send({ from: SENDER, to: send.fields.email_partenaire, subject: subjectFor(reference, changes), html: mail.html, reply_to: REPLY_TO });
+        const { error } = await resend.emails.send({ from: SENDER, to: send.fields.email_partenaire, subject: mail.subject, html: mail.html, reply_to: REPLY_TO });
         if (error) throw new Error(`Resend: ${error.message || JSON.stringify(error)}`);
         sent++;
       } catch (error) {

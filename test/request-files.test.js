@@ -132,15 +132,16 @@ test('pickVehicle prend le véhicule de la même marque', () => {
   assert.equal(pickVehicle(vs, { brand: 'PEUGEOT' }).id, 'b');
 });
 
-test('email n° 4 : bloc « Préparez votre dossier » seulement sans carte grise', () => {
+test('email n° 4 : bouton « Ajouter ma carte grise » seulement sans carte grise', () => {
   assert.equal(vehicleForDossier({ has_vehicles: true }, [{ brand: 'Peugeot', model: '308' }]), 'Peugeot 308');
   assert.equal(vehicleForDossier({ has_vehicles: true, carte_grise: [{}] }, [{ brand: 'Peugeot' }]), '');
   assert.equal(vehicleForDossier({ has_vehicles: false }, []), '');
   const mail = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Long-Cours', summary: { routeShort: 'Paris → Saint-Pierre' }, reference: REF, requestUrl: 'https://d/confirmation/x?k=1', vehicleForDossier: 'Peugeot 308' });
-  assert.match(mail.html, /Préparez votre dossier/);
+  assert.match(mail.html, /Ajouter ma carte grise/);
   assert.match(mail.html, /#dossier/);
   const without = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Long-Cours', summary: { routeShort: 'A → B' }, reference: REF, requestUrl: 'u' });
-  assert.doesNotMatch(without.html, /Préparez votre dossier/);
+  assert.doesNotMatch(without.html, /carte grise/);
+  assert.match(without.html, /Ouvrir mon espace/);
 });
 
 test('ligne véhicule : poids de la carte grise prioritaire sur l’estimation', () => {
@@ -204,7 +205,7 @@ test('carte grise lue : rien n’est corrigé avant l’accord du particulier', 
     assert.equal(world.tables.tblVffkJ0XQx5wB9L.get('recVEH00000000001').model, '308 SW');
     await new Promise(r2 => setTimeout(r2, 20));
     assert.equal(world.sent.length, 2);
-    assert.match(world.sent[0].subject, /Marie a ajouté sa carte grise/);
+    assert.match(world.sent[0].subject, /^Carte grise ajoutée : Marie \(DM-/);
   } finally { await s.close(); }
 });
 
