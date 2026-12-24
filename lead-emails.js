@@ -526,10 +526,11 @@ function waitlistLaunchEmail({ vehicle = false, older = false } = {}) {
 <img src="${escapeHtml(imageUrl('dodo-letchis'))}" alt="Le dodo de Dodomove vous offre une grappe de letchis" width="270" height="280" style="display:block;width:270px;height:280px;border:0;font-family:${SANS};font-size:14px;color:${NAVY};">
 </td></tr>
 <tr><td class="pad" style="padding:38px 48px 6px 48px;">
-${text('Bonjour et bonne année !')}
-${text(`On la commence avec une nouvelle qu'on avait hâte de vous annoncer : <strong style="color:${NAVY};">Dodomove est ouvert.</strong> Vous pouvez demander vos devis dès aujourd'hui.`)}
-${text('Le jour où vous nous avez croisés, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email. Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
-${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> Chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ». Alors on y est allés.`)}
+${text('Bonjour,')}
+${text('Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.')}
+${text('Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
+${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ».`)}
+${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est ouvert</strong> et on tenait à vous l'annoncer nous-mêmes.`)}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
 <p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Et maintenant, à vous de jouer</p>
