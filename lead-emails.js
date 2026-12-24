@@ -542,7 +542,7 @@ ${step('dodo-tete-clin-doeil', 58, 72, 'Vous comparez, vous choisissez', 'C\'est
 ${cta(vehicle ? 'Je fais voyager ma voiture' : 'Je lance mon déménagement')}
 </td></tr></table></td></tr>
 <tr><td class="pad" style="padding:34px 48px 8px 48px;">
-<p style="margin:0 0 10px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${older ? 'Le grand départ, c\'est déjà fait ?' : 'Et vous, vous en êtes où ?'}</p>
+<p style="margin:0 0 10px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${older ? 'Le grand départ, c\'est déjà fait&nbsp;?' : 'Et vous, vous en êtes où&nbsp;?'}</p>
 ${text(older
     ? 'Votre inscription date un peu, vous avez peut-être déjà les pieds dans le sable. Racontez-nous comment ça s\'est passé : ce qui a coincé, ce que vous auriez aimé savoir avant. Ça servira aux suivants.'
     : 'Départ dans un mois, dans un an, projet tombé à l\'eau : répondez à cet email et racontez-nous. Pas de robot derrière, c\'est nous deux qui lisons et qui répondons.')}
