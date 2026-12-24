@@ -43,7 +43,8 @@ function formatEuros(amount) {
 }
 
 const FOOTERS = {
-  customer: 'Vous recevez cet email parce que vous avez demandé des devis sur dodomove.fr.',
+  customer: 'Vous recevez cet email parce que vous avez demandé des devis sur <a href="https://www.dodomove.fr" style="color:#6B7280;">dodomove.fr</a>.',
+  waitlist: 'Vous recevez cet email parce que vous avez demandé à être prévenu de l\'ouverture sur <a href="https://www.dodomove.fr" style="color:#6B7280;">dodomove.fr</a>.',
   partner: 'Vous recevez cet email en tant que transporteur partenaire de Dodomove.',
 };
 
@@ -497,6 +498,40 @@ function adminAlertEmail({ title, reference, details }) {
   };
 }
 
+// Annonce de l'ouverture aux inscrits de la liste d'attente (scripts/annonce-liste-attente.js)
+function waitlistLaunchEmail({ vehicle = false, older = false } = {}) {
+  const formUrl = `https://devis.dodomove.fr/?utm_source=liste-attente&utm_medium=email&utm_campaign=ouverture-2027${vehicle ? '&utm_content=voiture' : ''}`;
+  const what = vehicle ? 'envoyer votre voiture à La Réunion' : 'déménager entre la Métropole et La Réunion';
+  const body = `${p('Bonjour,')}
+${p(`Vous aviez laissé votre adresse sur Dodomove pour être prévenu de l'ouverture. C'est fait : <strong>les demandes de devis sont ouvertes</strong>.`)}
+${p('Vous faites partie des toutes premières personnes à nous avoir rejoints, avant même que le service existe. Merci d\'avoir attendu.')}
+${p(`${older ? `Peut-être êtes-vous déjà parti. Si vous prévoyez toujours de ${what}` : `Si vous prévoyez de ${what}`}, voici comment ça marche : vous décrivez votre projet une seule fois, nous l'envoyons à trois transporteurs au plus. Ceux qui sont intéressés vous contactent dans les trois jours.`)}
+${button(formUrl, 'Demander mes devis')}
+${p('C\'est gratuit et sans engagement. Même si votre départ est dans plusieurs mois, vous pouvez déjà faire votre demande : comparer prend du temps.')}
+${p('<strong>Une question, une date qui a changé, un projet abandonné ?</strong> Répondez à cet email. Nous sommes deux et nous lisons tout : vos retours nous aident à améliorer le service.')}
+${p('Pierre et Marin,<br>de Dodomove')}
+${small('Nous n\'utiliserons plus votre adresse pour cette liste. Pour la faire supprimer tout de suite, répondez « supprimer ».')}`;
+  return {
+    subject: vehicle ? 'Votre voiture vers La Réunion : les devis sont ouverts' : 'Dodomove est ouvert, vous êtes parmi les premiers prévenus',
+    html: layout({ preheader: 'Vous nous aviez demandé de vous prévenir. Merci d\'avoir attendu.', title: 'C\'est ouvert', body, audience: 'waitlist', illustration: ILLUSTRATIONS.carton }),
+  };
+}
+
+// Demande d'avis (scripts/demande-avis.js). La même pour tout le monde, au même moment, sans trier
+// selon la satisfaction et sans contrepartie : règles de Trustpilot.
+function reviewRequestEmail({ firstName, routeShort }) {
+  const body = `${greeting(firstName)}
+${p(`Il y a quelques jours, un transporteur a pris en charge votre demande ${escapeHtml(routeShort)}. Comment ça s'est passé ?`)}
+${p('Votre avis, bon ou mauvais, aide les prochaines familles à savoir à quoi s\'attendre. Il nous aide aussi à voir ce qu\'il faut corriger. Deux phrases suffisent.')}
+${button('https://fr.trustpilot.com/evaluate/dodomove.fr', 'Donner mon avis')}
+${p('Un transporteur ne vous a pas rappelé, ou quelque chose n\'a pas marché ? Vous pouvez aussi répondre à cet email : nous vous aidons, que vous laissiez un avis ou non.')}
+${p('Merci,<br>Pierre et Marin')}`;
+  return {
+    subject: `Votre demande ${routeShort} : comment ça s'est passé ?`,
+    html: layout({ preheader: 'Deux phrases suffisent, bonnes ou mauvaises.', title: 'Votre avis nous intéresse', body, audience: 'customer' }),
+  };
+}
+
 // Récap quotidien à l'équipe (daily-report.js)
 function dailyReportEmail(report) {
   const day = new Date(`${report.day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -518,6 +553,8 @@ ${small('Envoyées et débloquées : hier, puis depuis le début. Les demandes d
 
 module.exports = {
   dailyReportEmail,
+  waitlistLaunchEmail,
+  reviewRequestEmail,
   escapeHtml,
   confirmRequestEmail,
   newRequestEmail,
