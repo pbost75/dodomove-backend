@@ -10,6 +10,7 @@ const rateLimit = require('express-rate-limit');
 const emails = require('./lead-emails');
 const rules = require('./dispatch-rules');
 const routing = require('./partner-routing');
+const { copyToTeam } = require('./partner-copies');
 
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
 const VEHICLES_TABLE = 'tblVffkJ0XQx5wB9L';
@@ -23,6 +24,12 @@ const ALERT_EMAIL = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
 // Pause d'un partenaire en test : Pierre et Marin (adresses séparées par des virgules)
 const TEAM_EMAILS = (process.env.LEAD_TEAM_EMAILS || ALERT_EMAIL).split(',').map(e => e.trim()).filter(Boolean);
 const SENDER = 'Dodomove <hello@dodomove.fr>';
+const emailList = value => String(value || '').split(',').map(e => e.trim()).filter(Boolean);
+// Mode test : une demande faite avec une de ces adresses suit tout le circuit comme au lancement,
+// mais les emails des partenaires arrivent à l'équipe et rien n'est compté ni facturé.
+const TEST_CUSTOMERS = emailList(process.env.LEAD_TEST_CUSTOMERS).map(normalizeEmail);
+const TEST_STATUSES = [...routing.ELIGIBLE_STATUSES, 'signe'];
+const LAUNCH_DATE = '2027-01-04';
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 
 // Tarifs HT, convention art. 3.2
@@ -32,6 +39,15 @@ const CATEGORIES = {
   medium: { amount: 20, label: 'de 10 à 25 m³' },
   large: { amount: 30, label: 'plus de 25 m³' },
 };
+
+// « Pierre+test2@gmail.com » → « pierre@gmail.com »
+function normalizeEmail(value) {
+  return String(value || '').trim().toLowerCase().replace(/\+[^@]*(?=@)/, '');
+}
+
+function isTestRequest(fields, testCustomers = TEST_CUSTOMERS) {
+  return testCustomers.includes(normalizeEmail(fields.contact_email));
+}
 
 function dispatchEnabled() {
   return process.env.LEAD_DISPATCH_ENABLED === 'true';
@@ -159,6 +175,7 @@ function place(city, postalCode, country) {
 
 function handling(method, type, floor, elevator) {
   if (method === 'port') return 'au port';
+  if (method === 'agency') return 'dépôt en agence par le client';
   const parts = ['à domicile'];
   if (type) parts.push(HOUSING[type] || type);
   if (type === 'apartment' || floor) parts.push(`étage ${floor || 0}${elevator ? ', ascenseur' : ', sans ascenseur'}`);
@@ -180,7 +197,7 @@ function buildSummary(fields, vehicles) {
     routeShort: `${fields.departure_city || fields.departure_country || '?'} → ${fields.arrival_city || fields.arrival_country || '?'}`,
     date,
     pickup: handling(fields.pickup_method, fields.pickup_housing_type, fields.pickup_housing_floor, fields.pickup_housing_has_elevator),
-    delivery: handling(fields.delivery_method, fields.delivery_housing_type, fields.delivery_housing_floor, fields.delivery_housing_has_elevator),
+    delivery: fields.delivery_method === 'port' ? 'au port ou au dépôt' : handling(fields.delivery_method, fields.delivery_housing_type, fields.delivery_housing_floor, fields.delivery_housing_has_elevator),
     reason: fields.shipping_reason === 'purchase'
       ? 'achat'
       : fields.shipping_reason === 'moving'
@@ -252,6 +269,25 @@ function vehicleForDossier(fields, vehicles) {
   return [v.brand, v.model].filter(Boolean).join(' ') || 'véhicule';
 }
 
+// Compteurs à partir des lignes Envois ; `test` choisit les envois de test ou les vrais, jamais les deux
+function computeStats(rows, { test = false, now = Date.now() } = {}) {
+  const since = now - rules.rotationWindowDays * 86400 * 1000;
+  const stats = { freeUsed: {}, recentSends: {}, lastAlternation: {} };
+  const lastDate = {};
+  rows.filter(f => Boolean(f.test) === test).forEach(f => {
+    const [key, code] = String(f.alternance || '').split('=');
+    if (code && String(f.envoye_le || '') >= (lastDate[key] || '')) {
+      lastDate[key] = String(f.envoye_le || '');
+      stats.lastAlternation[key] = code;
+    }
+    (f.partenaire || []).forEach(id => {
+      if (f.statut === 'Débloqué' && f.offerte) stats.freeUsed[id] = (stats.freeUsed[id] || 0) + 1;
+      if (f.envoye_le && new Date(f.envoye_le).getTime() >= since) stats.recentSends[id] = (stats.recentSends[id] || 0) + 1;
+    });
+  });
+  return stats;
+}
+
 function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
   // Lien vers la page de suivi, avec la clé qui affiche les coordonnées du particulier
   function requestUrl(reference) {
@@ -274,6 +310,24 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
     if (error) throw new Error(`Resend: ${error.message || JSON.stringify(error)}`);
   }
 
+  // Email à un partenaire, puis copie à l'équipe (partner-copies.js). `build(url)` rend l'email.
+  // En test, l'email part à l'équipe seule, avec un vrai lien pour essayer le déblocage.
+  async function sendPartnerEmail(partner, build, unlockUrl, { test = false } = {}) {
+    const name = partner.fields.nom || 'partenaire';
+    if (test) {
+      const mail = build(unlockUrl);
+      return sendEmail(TEAM_EMAILS, { ...mail, subject: `[Test, pour ${name}] ${mail.subject}` }, { reply_to: ALERT_EMAIL });
+    }
+    const mail = build(unlockUrl);
+    await sendEmail(partner.fields.email, mail, { reply_to: ALERT_EMAIL });
+    await copyToTeam(resend, { partnerName: name, mail });
+  }
+
+  async function alertTeam({ title, reference, details }) {
+    const results = await Promise.allSettled(TEAM_EMAILS.map(to => sendEmail(to, emails.adminAlertEmail({ title, reference, details }))));
+    results.forEach(r => r.status === 'rejected' && console.error('Alerte équipe non envoyée:', r.reason?.message));
+  }
+
   async function alertAdmin(title, reference, details) {
     try {
       await sendEmail(ALERT_EMAIL, emails.adminAlertEmail({ title, reference, details }));
@@ -289,19 +343,14 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
   }
 
   // Compteurs du moteur de choix : demandes offertes déjà débloquées (depuis toujours) et
-  // envois récents (rotation), par identifiant de partenaire
-  async function partnerStats() {
+  // envois récents (rotation), par identifiant de partenaire ; dernier servi des paires en alternance.
+  // Les envois de test et les vrais ne se mélangent jamais.
+  async function partnerStats({ test = false } = {}) {
     const records = await base(DISPATCH_TABLE).select({
-      filterByFormula: `OR(AND({statut} = 'Débloqué', {offerte}), IS_AFTER({envoye_le}, DATEADD(TODAY(), -${rules.rotationWindowDays}, 'days')))`,
-      fields: ['partenaire', 'statut', 'offerte', 'envoye_le'],
+      filterByFormula: `OR(AND({statut} = 'Débloqué', {offerte}), {alternance}, IS_AFTER({envoye_le}, DATEADD(TODAY(), -${rules.rotationWindowDays}, 'days')))`,
+      fields: ['partenaire', 'statut', 'offerte', 'envoye_le', 'test', 'alternance'],
     }).all();
-    const since = Date.now() - rules.rotationWindowDays * 86400 * 1000;
-    const stats = { freeUsed: {}, recentSends: {} };
-    records.forEach(r => (r.fields.partenaire || []).forEach(id => {
-      if (r.fields.statut === 'Débloqué' && r.fields.offerte) stats.freeUsed[id] = (stats.freeUsed[id] || 0) + 1;
-      if (r.fields.envoye_le && new Date(r.fields.envoye_le).getTime() >= since) stats.recentSends[id] = (stats.recentSends[id] || 0) + 1;
-    }));
-    return stats;
+    return computeStats(records.map(r => r.fields), { test });
   }
 
   // Trace du choix dans la demande ; un échec d'écriture n'empêche pas l'envoi
@@ -316,16 +365,19 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
   // Appelé après l'enregistrement d'une demande. Ne lève jamais d'erreur.
   async function dispatchRequest(recordId, fields, vehicles) {
     const reference = fields.reference;
-    if (!dispatchEnabled()) {
+    const test = isTestRequest(fields);
+    if (!test && !dispatchEnabled()) {
       console.log(`Envoi aux partenaires désactivé (LEAD_DISPATCH_ENABLED), demande ${reference} gardée dans Airtable`);
       return { sent: 0, disabled: true };
     }
     try {
-      const [partners, stats] = await Promise.all([base(PARTNERS_TABLE).select().all(), partnerStats()]);
+      const [partners, stats] = await Promise.all([base(PARTNERS_TABLE).select().all(), partnerStats({ test })]);
       const selection = routing.selectPartners({
-        fields, volume: requestVolume(fields), partners, stats, rules, today: todayInParis(),
+        fields, volume: requestVolume(fields), partners, stats, rules,
+        // En test, on se place au jour du lancement, avec les partenaires signés pas encore ouverts
+        ...(test ? { today: [todayInParis(), LAUNCH_DATE].sort().pop(), statuses: TEST_STATUSES } : { today: todayInParis() }),
       });
-      const explanation = routing.explain(selection, stats);
+      const explanation = (test ? 'TEST : emails partenaires envoyés à l\'équipe.\n' : '') + routing.explain(selection, stats);
       console.log(`Choix des partenaires pour ${reference}\n${explanation}`);
       await saveExplanation(recordId, explanation);
       const recordsById = new Map(partners.map(p => [p.id, p]));
@@ -349,12 +401,14 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       for (const partner of chosen) {
         const token = crypto.randomBytes(24).toString('base64url');
         const offer = offerFor(partner, categoryKey, stats);
+        const partnerCode = routing.partnerCapabilities(partner, rules).code;
+        const alternation = selection.alternations.find(a => a.code === partnerCode);
         const unlockUrl = `${FUNNEL_URL}/debloquer/${token}`;
         const [row] = await base(DISPATCH_TABLE).create([{ fields: {
           reference,
           demande_id: recordId,
           partenaire: [partner.id],
-          email_partenaire: partner.fields.email,
+          email_partenaire: test ? TEAM_EMAILS[0] : partner.fields.email,
           lien: token,
           statut: 'Envoyé',
           envoye_le: now.toISOString(),
@@ -362,16 +416,18 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
           categorie: CATEGORIES[categoryKey].label,
           montant_ht: CATEGORIES[categoryKey].amount,
           destinataires: chosen.length,
+          ...(test ? { test: true } : {}),
+          ...(alternation ? { alternance: `${alternation.key}=${alternation.code}` } : {}),
         } }], { typecast: true });
         try {
-          await sendEmail(partner.fields.email, emails.newRequestEmail({
+          await sendPartnerEmail(partner, url => emails.newRequestEmail({
             contactFirstName: partner.fields.prenom_contact || '',
             summary,
             offer,
             recipientsCount: chosen.length,
-            unlockUrl,
+            unlockUrl: url,
             expiresLabel: expiresLabel(expiresAt),
-          }), { reply_to: ALERT_EMAIL });
+          }), unlockUrl, { test });
           sent++;
         } catch (error) {
           await base(DISPATCH_TABLE).update(row.id, { statut: 'Échec d\'envoi' }, { typecast: true });
@@ -423,7 +479,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       base(REQUESTS_TABLE).find(d.demande_id),
       base(PARTNERS_TABLE).find((d.partenaire || [])[0]),
     ]);
-    const [vehicles, stats] = await Promise.all([loadVehicles(d.reference), partnerStats()]);
+    const [vehicles, stats] = await Promise.all([loadVehicles(d.reference), partnerStats({ test: Boolean(d.test) })]);
     const unlocked = d.statut === 'Débloqué';
     const remaining = routing.freeRemaining(routing.partnerCapabilities(partner, rules), stats);
     const offer = unlocked
@@ -512,26 +568,37 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
         preuve: JSON.stringify(proof, null, 2),
       }, { typecast: true });
       // Partenaire en test : en pause quand il a débloqué toutes ses demandes offertes, puis bilan
-      if (view.offer.free && view.offer.freeRemaining - 1 <= 0
+      const test = Boolean(dispatch.fields.test);
+      if (view.offer.free && view.offer.freeRemaining - 1 <= 0 && !test
         && routing.partnerCapabilities(view.partner, rules).status === 'en test') {
         try {
           await base(PARTNERS_TABLE).update(view.partner.id, { statut: 'en pause' }, { typecast: true });
           const title = `${view.partnerName} en pause : fin de la phase de test`;
           const details = `${view.partnerName} vient de débloquer sa dernière demande offerte (${view.reference}). Il ne reçoit plus rien jusqu'au bilan. Pour reprendre, repasser son statut à « prêt » (payant) ou « en test » dans la table Partenaires.`;
-          await Promise.allSettled(TEAM_EMAILS.map(to => sendEmail(to, emails.adminAlertEmail({ title, reference: view.reference, details }))));
+          await alertTeam({ title, reference: view.reference, details });
         } catch (error) {
           console.error(`Mise en pause de ${view.partnerName} en échec:`, error.message);
           await alertAdmin('Mise en pause d\'un partenaire en test en échec', view.reference, `${view.partnerName} : ${error.message}`);
         }
       }
 
+      // Partenaire normal : on prévient l'équipe, sans rien couper (décision du 08/12). Les suivantes sont payantes.
+      if (view.offer.free && view.offer.freeRemaining - 1 <= 0 && !test
+        && routing.partnerCapabilities(view.partner, rules).status !== 'en test') {
+        await alertTeam({
+          title: `${view.partnerName} a utilisé ses demandes offertes`,
+          reference: view.reference,
+          details: `${view.partnerName} vient de débloquer sa dernière demande offerte. Il continue de recevoir des demandes, désormais payantes. C'est le bon moment pour prendre de ses nouvelles.`,
+        });
+      }
+
       const contact = fullContact(view.request.fields);
       const unlockUrl = `${FUNNEL_URL}/debloquer/${req.params.token}`;
       const offer = { ...view.offer, freeRemaining: view.offer.free ? view.offer.freeRemaining - 1 : view.offer.freeRemaining };
       await Promise.allSettled([
-        sendEmail(view.partner.fields.email, emails.unlockedEmail({
-          contactFirstName: view.contactFirstName, summary: view.summary, contact, offer, reference: view.reference, unlockUrl,
-        }), { reply_to: ALERT_EMAIL }),
+        sendPartnerEmail(view.partner, url => emails.unlockedEmail({
+          contactFirstName: view.contactFirstName, summary: view.summary, contact, offer, reference: view.reference, unlockUrl: url,
+        }), unlockUrl, { test }),
         contact.email && sendEmail(contact.email, emails.customerNotifiedEmail({
           firstName: contact.firstName, partnerName: view.partnerName, summary: view.summary,
           reference: view.reference, requestUrl: requestUrl(view.reference),
@@ -553,6 +620,8 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
 
 module.exports = {
   createLeadDispatch,
+  computeStats,
+  isTestRequest,
   priceCategory,
   requestVolume,
   buildSummary,

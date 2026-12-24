@@ -23,7 +23,8 @@ module.exports = {
   // Paires de partenaires qui ne reçoivent jamais la même demande (désignés par leur `code`
   // Airtable). Quand les deux sont éligibles, `keep` dit lequel garder :
   // - 'rank' : celui que l'ordre normal place devant (offertes restantes, puis rotation) ;
-  // - une fonction (profil de la demande) => code du partenaire à garder.
+  // - une fonction (profil de la demande) => code du partenaire à garder, ou 'alternate' :
+  //   une demande sur deux à chacun (le dernier servi est lu dans le champ `alternance` des Envois).
   exclusivePairs: [
     {
       codes: ['long-cours', 'iftl'],
@@ -32,8 +33,13 @@ module.exports = {
     },
     {
       codes: ['long-cours', 'kargopei'],
-      why: 'KargoPéi travaille avec Long-Cours ; décidé le 08/12 : KargoPéi pour le porte-à-porte, Long-Cours pour le retrait au port',
-      keep: (profile) => (profile.delivery === 'home' ? 'kargopei' : 'long-cours'),
+      why: 'KargoPéi travaille avec Long-Cours : porte-à-porte à KargoPéi, retrait au port à Long-Cours, une demande avec véhicule sur deux à chacun',
+      // Décidé le 08/12 (domicile / port), complété par Marin après le récap KargoPéi du 15/12 :
+      // un véhicule se récupère toujours au port, la règle domicile / port n'y dit rien
+      keep: (profile) => {
+        if (profile.delivery === 'home') return 'kargopei';
+        return profile.services.includes('vehicle') ? 'alternate' : 'long-cours';
+      },
     },
   ],
 };

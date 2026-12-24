@@ -316,6 +316,8 @@ const requestEdits = createRequestEdits({ base, resend, requestAccessKey });
 app.use('/api/requests', requestEdits.router);
 const { startRetentionSchedule } = require('./scripts/retention');
 startRetentionSchedule(drafts, { requestFiles });
+// Récap quotidien par partenaire à Pierre et Marin (LEAD_DAILY_REPORT_ENABLED=true)
+require('./daily-report').startDailyReport({ base, resend, isTestRequest: require('./lead-dispatch').isTestRequest });
 
 // Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {
@@ -1495,7 +1497,7 @@ app.post('/submit-funnel', async (req, res) => {
           "moving_end_date": movingDate?.endDate || null,
           
           // Méthodes et logements (validation pour les champs de sélection)
-          "pickup_method": (pickupMethod === 'home' || pickupMethod === 'port') ? pickupMethod : 'home',
+          "pickup_method": ['home', 'port', 'agency'].includes(pickupMethod) ? pickupMethod : 'home',
           
           // Validation pour les champs de type et conversion en options valides
           "pickup_housing_type": (() => {
@@ -2044,7 +2046,7 @@ app.get('/request/:id', async (req, res) => {
         flexibleEndDate: record.fields['moving_end_date'] || null,
       },
       
-      pickupMethod: (record.fields['pickup_method'] || '').toLowerCase() === 'home' ? 'domicile' : 'port',
+      pickupMethod: { home: 'domicile', agency: 'agence' }[(record.fields['pickup_method'] || '').toLowerCase()] || 'port',
       deliveryMethod: (record.fields['delivery_method'] || '').toLowerCase() === 'home' ? 'domicile' : 'port',
       
       departureHousing: record.fields['pickup_housing_type'] || '',

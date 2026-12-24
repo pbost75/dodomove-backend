@@ -98,13 +98,15 @@ function requestProfile(fields, volume) {
   if (fields.has_personal_belongings) services.push(volumeClass(volume));
   const mainlandPostalCode = from === 'Métropole' ? fields.departure_postal_code
     : to === 'Métropole' ? fields.arrival_postal_code : null;
+  // Personne ne livre un véhicule à domicile à La Réunion : seul, il se récupère au port ou au dépôt
+  const vehicleOnlyToReunion = to === 'Réunion' && services.length === 1 && services[0] === 'vehicle';
   return {
     from,
     to,
     route: `${from || '?'} → ${to || '?'}`,
     services,
     pickup: ['home', 'port', 'agency'].includes(fields.pickup_method) ? fields.pickup_method : 'home',
-    delivery: fields.delivery_method === 'port' ? 'port' : 'home',
+    delivery: fields.delivery_method === 'port' || vehicleOnlyToReunion ? 'port' : 'home',
     department: department(mainlandPostalCode),
   };
 }
@@ -172,8 +174,8 @@ function freeRemaining(partner, stats) {
 }
 
 // Raison pour laquelle ce partenaire ne reçoit pas la demande, ou null s'il est éligible
-function ineligibility(partner, profile, { stats, today }) {
-  if (!ELIGIBLE_STATUSES.includes(partner.status)) return `statut « ${partner.statusLabel || 'vide'} »`;
+function ineligibility(partner, profile, { stats, today, statuses }) {
+  if (!statuses.includes(partner.status)) return `statut « ${partner.statusLabel || 'vide'} »`;
   if (!partner.email) return 'pas d\'adresse de réception';
   if (partner.startsOn && partner.startsOn > today) return `ouvre le ${partner.startsOn}`;
   if (partner.status === 'en test' && freeRemaining(partner, stats) === 0) return 'en test, demandes offertes épuisées : en attente du bilan';
@@ -192,13 +194,15 @@ function ineligibility(partner, profile, { stats, today }) {
 
 // Choix des partenaires. `stats` : { freeUsed: {id: n}, recentSends: {id: n} } ;
 // `today` : « AAAA-MM-JJ » (heure de Paris) ; `random` injectable pour les tests.
-function selectPartners({ fields, volume, partners, stats = {}, rules, today, random = Math.random }) {
+// `statuses` : statuts qui reçoivent (élargi par le mode test) ; `stats.lastAlternation` :
+// { 'code-a|code-b': dernier code servi } pour les paires en alternance.
+function selectPartners({ fields, volume, partners, stats = {}, rules, today, random = Math.random, statuses = ELIGIBLE_STATUSES }) {
   const profile = requestProfile(fields, volume);
   const all = partners.map(p => partnerCapabilities(p, rules));
   const skipped = [];
   let eligible = [];
   all.forEach(p => {
-    const reason = ineligibility(p, profile, { stats, today });
+    const reason = ineligibility(p, profile, { stats, today, statuses });
     if (reason) skipped.push({ partner: p, reason });
     else eligible.push(p);
   });
@@ -213,10 +217,18 @@ function selectPartners({ fields, volume, partners, stats = {}, rules, today, ra
   // Paires exclusives : on retire celui que la règle ne garde pas
   const rank = new Map(ranked.map((p, i) => [p.code, i]));
   const removed = new Set();
+  const alternations = [];
   (rules.exclusivePairs || []).forEach(pair => {
     const [a, b] = pair.codes;
     if (!rank.has(a) || !rank.has(b) || removed.has(a) || removed.has(b)) return;
-    const keep = typeof pair.keep === 'function' ? pair.keep(profile) : (rank.get(a) < rank.get(b) ? a : b);
+    const byRank = rank.get(a) < rank.get(b) ? a : b;
+    let keep = typeof pair.keep === 'function' ? pair.keep(profile) : byRank;
+    if (keep === 'alternate') {
+      const key = pair.codes.join('|');
+      const last = (stats.lastAlternation || {})[key];
+      keep = last === a ? b : last === b ? a : byRank;
+      alternations.push({ key, code: keep });
+    }
     const drop = keep === a ? b : a;
     removed.add(drop);
     skipped.push({ partner: ranked[rank.get(drop)], reason: `jamais avec ${ranked[rank.get(keep)].name} (${pair.why})` });
@@ -225,7 +237,7 @@ function selectPartners({ fields, volume, partners, stats = {}, rules, today, ra
 
   const chosen = eligible.slice(0, rules.maxPartnersPerRequest);
   eligible.slice(rules.maxPartnersPerRequest).forEach(p => skipped.push({ partner: p, reason: `éligible, mais ${rules.maxPartnersPerRequest} partenaires déjà choisis` }));
-  return { profile, chosen, skipped };
+  return { profile, chosen, skipped, alternations };
 }
 
 // Trace lisible, rangée dans la demande (champ `envoi_explication`) pour comprendre un choix
