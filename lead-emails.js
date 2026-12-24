@@ -497,7 +497,27 @@ function adminAlertEmail({ title, reference, details }) {
   };
 }
 
+// Récap quotidien à l'équipe (daily-report.js)
+function dailyReportEmail(report) {
+  const day = new Date(`${report.day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const cell = (v, style = '') => `<td style="padding:8px 6px;border-top:1px solid ${BORDER};font-size:14px;color:${INK};${style}">${v}</td>`;
+  const head = ['Partenaire', 'Envoyées', 'Débloquées', 'Offertes restantes', 'À facturer (mois)']
+    .map((t, i) => `<td style="padding:6px;font-size:12px;color:${GREY};${i ? 'text-align:center;' : ''}">${t}</td>`).join('');
+  const count = (dayCount, total) => cell(`<strong>${dayCount}</strong> <span style="color:${GREY};">/ ${total}</span>`, 'text-align:center;');
+  const lines = report.rows.map(r => `<tr>${cell(`<strong style="color:${NAVY};">${escapeHtml(r.name)}</strong>${r.status === 'prêt' ? '' : `<br><span style="font-size:12px;color:${GREY};">${escapeHtml(r.status)}</span>`}`)}${count(r.sentDay, r.sentTotal)}${count(r.unlockedDay, r.unlockedTotal)}${cell(r.freeLeft, 'text-align:center;')}${cell(`${r.dueMonth} € HT`, 'text-align:center;white-space:nowrap;')}</tr>`).join('');
+  const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+  const received = `${plural(report.received, 'demande')} ${report.received > 1 ? 'reçues' : 'reçue'}`;
+  const body = `${p(`Hier : <strong>${received}</strong>, dont ${report.unconfirmed} sans email confirmé et ${report.noCarrier} sans partenaire.`)}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-family:${SANS};margin:0 0 14px 0;"><tr>${head}</tr>${lines}</table>
+${small('Envoyées et débloquées : hier, puis depuis le début. Les demandes de test ne sont pas comptées.')}`;
+  return {
+    subject: `Dodomove, récap du ${day} : ${received}`,
+    html: layout({ preheader: `${received} hier.`, title: `Récap du ${day}`, body }),
+  };
+}
+
 module.exports = {
+  dailyReportEmail,
   escapeHtml,
   confirmRequestEmail,
   newRequestEmail,

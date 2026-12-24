@@ -48,7 +48,8 @@ async function fetchAll(table, fields) {
 }
 
 // Calcul pur, testable sans Airtable
-function summarize({ requests, sends, partners, month }) {
+function summarize({ requests, sends: allSends, partners, month }) {
+  const sends = allSends.filter(s => !s.fields.test); // les demandes de test ne se facturent pas
   const partnerName = id => partners.find(p => p.id === id)?.fields.nom || 'Partenaire inconnu';
   const received = requests.filter(r => monthOf(r.fields.created_at || r.createdTime) === month);
   const sent = sends.filter(s => monthOf(s.fields.envoye_le) === month);
@@ -114,7 +115,7 @@ async function main() {
   if (!TOKEN) throw new Error('AIRTABLE_SCHEMA_TOKEN absent du fichier .env');
   const [requests, sends, partners] = await Promise.all([
     fetchAll(TABLES.requests, ['created_at', 'status']),
-    fetchAll(TABLES.sends, ['reference', 'partenaire', 'statut', 'envoye_le', 'debloque_le', 'categorie', 'montant_ht', 'offerte']),
+    fetchAll(TABLES.sends, ['reference', 'partenaire', 'statut', 'envoye_le', 'debloque_le', 'categorie', 'montant_ht', 'offerte', 'test']),
     fetchAll(TABLES.partners, ['nom']),
   ]);
   console.log(render(summarize({ requests, sends, partners, month })));

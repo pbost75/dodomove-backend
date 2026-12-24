@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const emails = require('./lead-emails');
+const { copyToTeam } = require('./partner-copies');
 
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
 const VEHICLES_TABLE = 'tblVffkJ0XQx5wB9L';
@@ -302,7 +303,7 @@ function createRequestFiles({
     await Promise.allSettled(sends.map(async send => {
       const s = send.fields;
       if (!s.email_partenaire || !s.lien) return null;
-      return sendEmail(s.email_partenaire, emails.registrationAddedEmail({
+      const mail = emails.registrationAddedEmail({
         customerFirstName: fields.contact_first_name || 'Le particulier',
         customerName,
         routeShort,
@@ -314,7 +315,10 @@ function createRequestFiles({
         }) : '',
         mismatch: decision.mismatch,
         changes: decision.changes,
-      })).catch(error => logger.error(`Email carte grise au transporteur non envoyé (${fields.reference}):`, error.message));
+      });
+      return sendEmail(s.email_partenaire, mail)
+        .then(() => (s.test ? null : copyToTeam(resend, { partnerName: s.email_partenaire, mail, logger })))
+        .catch(error => logger.error(`Email carte grise au transporteur non envoyé (${fields.reference}):`, error.message));
     }));
   }
 

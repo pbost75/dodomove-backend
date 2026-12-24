@@ -11,7 +11,7 @@ require('dotenv').config();
 const Airtable = require('airtable');
 const rules = require('../dispatch-rules');
 const routing = require('../partner-routing');
-const { requestVolume, todayInParis } = require('../lead-dispatch');
+const { requestVolume, todayInParis, computeStats } = require('../lead-dispatch');
 
 const BASE_ID = process.env.AIRTABLE_DODOMOVE_BASE_ID || 'appyuDiWXUzpy9DTT';
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
@@ -27,18 +27,13 @@ async function main() {
   const base = new Airtable({ apiKey: process.env.AIRTABLE_SCHEMA_TOKEN || process.env.AIRTABLE_API_KEY }).base(BASE_ID);
   const [partners, sends, requests] = await Promise.all([
     base(PARTNERS_TABLE).select().all(),
-    base(DISPATCH_TABLE).select({ fields: ['partenaire', 'statut', 'offerte', 'envoye_le'] }).all(),
+    base(DISPATCH_TABLE).select({ fields: ['partenaire', 'statut', 'offerte', 'envoye_le', 'alternance', 'test'] }).all(),
     base(REQUESTS_TABLE).select(reference
       ? { filterByFormula: `{reference} = '${reference}'` }
       : { maxRecords: 20, sort: [{ field: 'created_at', direction: 'desc' }] }).all(),
   ]);
 
-  const since = Date.now() - rules.rotationWindowDays * 86400 * 1000;
-  const stats = { freeUsed: {}, recentSends: {} };
-  sends.forEach(r => (r.fields.partenaire || []).forEach(id => {
-    if (r.fields.statut === 'Débloqué' && r.fields.offerte) stats.freeUsed[id] = (stats.freeUsed[id] || 0) + 1;
-    if (r.fields.envoye_le && new Date(r.fields.envoye_le).getTime() >= since) stats.recentSends[id] = (stats.recentSends[id] || 0) + 1;
-  }));
+  const stats = computeStats(sends.map(r => r.fields));
 
   console.log(`Simulation au ${today}, ${partners.length} partenaires, ${requests.length} demande(s). Rien n'est envoyé.\n`);
   for (const request of requests) {

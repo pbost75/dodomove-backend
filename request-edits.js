@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const emails = require('./lead-emails');
+const { copyToTeam } = require('./partner-copies');
 const { requestVolume } = require('./lead-dispatch');
 
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
@@ -437,7 +438,7 @@ function createRequestEdits({
           arrivalUnknown: f.arrival_unknown_exact_address === true,
         },
         housing: {
-          departureMethod: f.pickup_method === 'port' ? 'port' : 'home',
+          departureMethod: ['port', 'agency'].includes(f.pickup_method) ? f.pickup_method : 'home',
           departureType: f.pickup_housing_type || '',
           departureFloor: Number(f.pickup_housing_floor) || 0,
           departureElevator: f.pickup_housing_has_elevator === true,
@@ -528,6 +529,7 @@ function createRequestEdits({
         });
         const { error } = await resend.emails.send({ from: SENDER, to: send.fields.email_partenaire, subject: mail.subject, html: mail.html, reply_to: REPLY_TO });
         if (error) throw new Error(`Resend: ${error.message || JSON.stringify(error)}`);
+        if (!send.fields.test) await copyToTeam(resend, { partnerName: send.fields.email_partenaire, mail, logger });
         sent++;
       } catch (error) {
         logger.error(`Email de mise à jour au transporteur non envoyé (${reference}):`, error.message);
