@@ -530,7 +530,8 @@ ${text('Bonjour,')}
 ${text('Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.')}
 ${text('Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
 ${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ».`)}
-${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est ouvert</strong> et on tenait à vous l'annoncer nous-mêmes.`)}
+${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin disponible pour tous ceux qui déménagent entre la Métropole et La Réunion.</strong> Une seule demande, jusqu'à trois devis de transporteurs qui connaissent la route.`)}
+${text('Et une idée qui ne nous quitte pas : que vous pensiez à votre nouvelle vie, pas à la traversée.')}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
 <p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Et maintenant, à vous de jouer</p>
@@ -548,8 +549,7 @@ ${text(older
     ? 'Votre inscription date un peu, vous avez peut-être déjà posé vos valises. Si c\'est le cas, on adorerait savoir comment ça s\'est passé. Vos conseils aideront ceux qui partent après vous.'
     : 'Un départ dans un mois, dans un an, un projet qui a changé de cap ? Répondez à cet email, on sera heureux de vous lire. C\'est nous deux qui répondons.')}
 ${text('Belle année à vous, où que vous posiez vos cartons.')}
-<img src="${escapeHtml(imageUrl('signature-pierre-marin'))}" alt="Pierre et Marin" width="230" height="64" style="display:block;width:230px;height:64px;border:0;margin:4px 0 6px -4px;font-family:${SANS};font-size:17px;color:${NAVY};">
-<p style="margin:0 0 26px 0;font-family:${SANS};font-size:14px;line-height:1.5;color:${GREY};">Les deux derrière Dodomove</p>
+<p style="margin:0 0 26px 0;font-family:${SANS};font-size:17px;line-height:1.5;color:${INK};"><strong style="color:${NAVY};">Pierre et Marin</strong><br><span style="font-size:14px;color:${GREY};">Les deux derrière Dodomove</span></p>
 <p style="margin:0 0 36px 0;padding:16px 0 0 0;border-top:1px solid ${BORDER};font-family:${SANS};font-size:15px;line-height:1.6;color:${INK};">PS : les letchis sont offerts par le dodo. La saison se termine, servez-vous.</p>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td style="padding:20px 24px;font-family:${SANS};font-size:12px;line-height:1.6;color:${GREY};text-align:center;">
