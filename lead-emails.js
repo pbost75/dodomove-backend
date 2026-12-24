@@ -530,8 +530,8 @@ ${text('Bonjour,')}
 ${text('Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.')}
 ${text('Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
 ${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ».`)}
-${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin disponible pour tous ceux qui déménagent entre la Métropole et La Réunion.</strong> Une seule demande, jusqu'à trois devis de transporteurs qui connaissent la route.`)}
-${text('Et une idée qui ne nous quitte pas : que vous pensiez à votre nouvelle vie, pas à la traversée.')}
+${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin disponible pour tous ceux qui ${vehicle ? 'font voyager leur voiture' : 'déménagent'} entre la Métropole et La Réunion.</strong> Une seule demande, jusqu'à trois devis de transporteurs qui connaissent la route.`)}
+${text('Notre vocation, elle, n\'a pas bougé : que vous pensiez à votre nouvelle vie, pas à la traversée.')}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
 <p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Et maintenant, à vous de jouer</p>
