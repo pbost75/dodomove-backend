@@ -498,22 +498,61 @@ function adminAlertEmail({ title, reference, details }) {
   };
 }
 
-// Annonce de l'ouverture aux inscrits de la liste d'attente (scripts/annonce-liste-attente.js)
-function waitlistLaunchEmail({ vehicle = false, older = false } = {}) {
+// Annonce de l'ouverture aux inscrits de la liste d'attente (scripts/annonce-liste-attente.js).
+// Mise en page à part, plus festive que les emails de service : c'est une lettre, pas une notification.
+// `count` : nombre d'inscrits, compté par le script au moment de l'envoi.
+function waitlistLaunchEmail({ vehicle = false, older = false, count = 71 } = {}) {
   const formUrl = `https://devis.dodomove.fr/?utm_source=liste-attente&utm_medium=email&utm_campaign=ouverture-2027${vehicle ? '&utm_content=voiture' : ''}`;
-  const what = vehicle ? 'envoyer votre voiture à La Réunion' : 'déménager entre la Métropole et La Réunion';
-  const body = `${p('Bonjour,')}
-${p(`Vous aviez laissé votre adresse sur Dodomove pour être prévenu de l'ouverture. C'est fait : <strong>les demandes de devis sont ouvertes</strong>.`)}
-${p('Vous faites partie des toutes premières personnes à nous avoir rejoints, avant même que le service existe. Merci d\'avoir attendu.')}
-${p(`${older ? `Peut-être êtes-vous déjà parti. Si vous prévoyez toujours de ${what}` : `Si vous prévoyez de ${what}`}, voici comment ça marche : vous décrivez votre projet une seule fois, nous l'envoyons à trois transporteurs au plus. Ceux qui sont intéressés vous contactent dans les trois jours.`)}
-${button(formUrl, 'Demander mes devis')}
-${p('C\'est gratuit et sans engagement. Même si votre départ est dans plusieurs mois, vous pouvez déjà faire votre demande : comparer prend du temps.')}
-${p('<strong>Une question, une date qui a changé, un projet abandonné ?</strong> Répondez à cet email. Nous sommes deux et nous lisons tout : vos retours nous aident à améliorer le service.')}
-${p('Pierre et Marin,<br>de Dodomove')}
-${small('Nous n\'utiliserons plus votre adresse pour cette liste. Pour la faire supprimer tout de suite, répondez « supprimer ».')}`;
+  const YELLOW = '#EFB104';
+  const HERO = '#CFD0F7';
+  const text = html => `<p style="margin:0 0 18px 0;font-family:${SANS};font-size:17px;line-height:1.65;color:${INK};">${html}</p>`;
+  const cta = label => `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;"><tr><td align="center" style="background:${CORAL};border-radius:32px;"><a href="${escapeHtml(formUrl)}" style="display:block;padding:19px 38px;font-family:${SANS};font-size:18px;font-weight:bold;color:#ffffff;text-decoration:none;">${label}</a></td></tr></table>`;
+  const step = (file, w, h, title, line) => `<tr><td width="76" align="center" valign="middle" style="padding:10px 16px 10px 0;"><img src="${escapeHtml(imageUrl(file))}" alt="" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;"></td><td valign="middle" style="padding:10px 0;font-family:${SANS};font-size:16px;line-height:1.5;color:${INK};"><strong style="font-family:${SERIF};font-size:18px;color:${NAVY};">${title}</strong><br>${line}</td></tr>`;
+  const subject = vehicle ? 'Ça y est, votre voiture peut prendre le bateau' : 'Ça y est, on ouvre ! (et c\'est un peu grâce à vous)';
+  const preheader = 'Vous étiez là avant tout le monde. On ne l\'a pas oublié.';
   return {
-    subject: vehicle ? 'Votre voiture vers La Réunion : les devis sont ouverts' : 'Dodomove est ouvert, vous êtes parmi les premiers prévenus',
-    html: layout({ preheader: 'Vous nous aviez demandé de vous prévenir. Merci d\'avoir attendu.', title: 'C\'est ouvert', body, audience: 'waitlist', illustration: ILLUSTRATIONS.carton }),
+    subject,
+    html: `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title>
+<style>@media (max-width:480px){.pad{padding-left:24px!important;padding-right:24px!important}.outer{padding:0!important}.hero{font-size:38px!important}}</style></head>
+<body style="margin:0;padding:0;background:${LAV_PALE};">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV_PALE};"><tr><td align="center" class="outer" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden;">
+<tr><td class="pad" align="center" bgcolor="${HERO}" style="background:${HERO};padding:28px 40px 0 40px;">
+<p style="margin:0 0 26px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">dodo<span style="color:${CORAL};">move</span></p>
+<p class="hero" style="margin:0 0 14px 0;font-family:${SERIF};font-size:48px;line-height:1.12;font-weight:bold;color:${NAVY};">Ça y est,<br><span style="background:${YELLOW};padding:0 10px;">on ouvre !</span></p>
+<p style="margin:0 0 20px 0;font-family:${SANS};font-size:18px;line-height:1.5;color:${NAVY};">Et vous étiez là avant tout le monde.</p>
+<img src="${escapeHtml(imageUrl('dodo-salut-soleil'))}" alt="Le dodo de Dodomove lève les bras, un collier de fleurs autour du cou" width="260" height="280" style="display:block;width:260px;height:280px;border:0;font-family:${SANS};font-size:14px;color:${NAVY};">
+</td></tr>
+<tr><td class="pad" style="padding:38px 48px 6px 48px;">
+${text('Bonjour,')}
+${text('Un jour, vous avez croisé Dodomove. Il n\'y avait rien à essayer, juste une case pour laisser votre email. Et vous l\'avez laissé.')}
+${text(`<strong style="color:${NAVY};">De notre côté, chaque inscription faisait sonner nos deux boîtes mail.</strong> Une personne de plus qui se demandait comment faire traverser 10 000 km à ${vehicle ? 'sa voiture' : 'sa vie'} sans y laisser ses nerfs. Vous êtes ${count} à l\'avoir fait. Les jours où on doutait, ça nous a remis au travail.`)}
+${text('Alors pour l\'ouverture, on tenait à vous écrire à vous. <strong>Merci. Vraiment.</strong>')}
+</td></tr>
+<tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
+<p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Maintenant, à vous de jouer</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+${step('dodo-tete-content', 51, 72, vehicle ? 'Vous décrivez votre voiture' : 'Vous racontez votre projet', 'Une seule fois, depuis votre téléphone.')}
+${step('dodo-tete-telephone', 58, 72, 'Les transporteurs vous appellent', 'Trois au plus, dans les trois jours. Pas de défilé d\'appels.')}
+${step('dodo-tete-clin-doeil', 58, 72, 'Vous comparez, vous choisissez', 'C\'est gratuit et vous ne vous engagez à rien.')}
+</table>
+<div style="height:16px;line-height:16px;">&nbsp;</div>
+${cta(vehicle ? 'Je fais voyager ma voiture' : 'Je lance mon déménagement')}
+</td></tr></table></td></tr>
+<tr><td class="pad" style="padding:34px 48px 8px 48px;">
+<p style="margin:0 0 10px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${older ? 'Le grand départ, c\'est déjà fait ?' : 'Et vous, vous en êtes où ?'}</p>
+${text(older
+    ? 'Votre inscription date un peu, vous avez peut-être déjà les pieds dans le sable. Racontez-nous comment ça s\'est passé : ce qui a coincé, ce que vous auriez aimé savoir avant. Ça servira aux suivants.'
+    : 'Départ dans un mois, dans un an, projet tombé à l\'eau : répondez à cet email et racontez-nous. Pas de robot derrière, c\'est nous deux qui lisons et qui répondons.')}
+<p style="margin:26px 0 34px 0;font-family:${SERIF};font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">À très vite,<br><span style="color:${CORAL};">Pierre et Marin</span></p>
+</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td style="padding:20px 24px;font-family:${SANS};font-size:12px;line-height:1.6;color:${GREY};text-align:center;">
+${FOOTERS.waitlist}<br>C'est le seul email de cette liste. Pour effacer votre adresse, répondez « supprimer ».<br>Dodomove, service de Kompasio SAS · RCS Saint-Pierre 999 521 982
+</td></tr></table>
+</td></tr></table>
+</body></html>`,
   };
 }
 

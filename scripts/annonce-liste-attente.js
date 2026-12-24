@@ -96,7 +96,7 @@ async function main() {
 
   for (const person of list) {
     try {
-      await send(person.email, waitlistLaunchEmail({ vehicle: person.vehicle, older: waveOf(person) === 2 }));
+      await send(person.email, waitlistLaunchEmail({ vehicle: person.vehicle, older: waveOf(person) === 2, count: all.length }));
       fs.appendFileSync(log, `${person.email}\n`);
     } catch (error) {
       console.error(`Échec (${person.email}) : ${error.message}`);

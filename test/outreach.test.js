@@ -24,6 +24,6 @@ test('review request: everyone once, 10 to 45 days after the first unlock, never
 });
 
 test('outreach emails stay honest: no more than three carriers, no sorting by satisfaction', () => {
-  assert.match(waitlistLaunchEmail({ vehicle: true }).html, /trois transporteurs au plus/);
+  assert.match(waitlistLaunchEmail({ vehicle: true }).html, /Trois au plus, dans les trois jours/);
   assert.match(reviewRequestEmail({ firstName: 'Camille', routeShort: 'Paris → Saint-Denis' }).html, /bon ou mauvais/);
 });
