@@ -530,8 +530,8 @@ ${text('Bonjour,')}
 ${text('Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.')}
 ${text('Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
 ${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ».`)}
-${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin là, pour qu'un déménagement entre la Métropole et les DOM pèse moins lourd dans votre tête.</strong>`)}
-${text('Parce que partir si loin, c\'est déjà mille choses à penser. On veut vous en enlever quelques-unes et vous laisser la place pour le reste : les au revoir, l\'excitation, la nouvelle vie qui commence.')}
+${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin là, pour traverser l'océan l'esprit tranquille.</strong>`)}
+${text('Déménager entre la Métropole et les DOM, c\'est mille choses à penser. On veut vous en enlever quelques-unes et vous laisser la place pour le reste : les au revoir, l\'excitation, la nouvelle vie qui commence.')}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
 <p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Et maintenant, à vous de jouer</p>
