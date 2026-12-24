@@ -498,45 +498,94 @@ function adminAlertEmail({ title, reference, details }) {
   };
 }
 
+// Trois discours pour la même annonce (retour de Pierre du 24/12 : dire merci à ceux qui ont cru en nous,
+// comme un petit discours d'ouverture, ému et léger). Seul celui que Pierre et Marin choisissent est envoyé.
+const WAITLIST_SPEECHES = {
+  // Le petit discours, avec le micro et le ruban
+  discours: {
+    subject: 'Un petit discours avant d\'ouvrir',
+    hero: ['Ça y est,', 'on coupe le ruban'],
+    sub: 'Et on a deux mots à vous dire avant.',
+    image: { file: 'dodo-salut-soleil', width: 260, height: 280, alt: 'Le dodo de Dodomove lève les bras, un collier de fleurs autour du cou' },
+    speech: ({ count }) => [
+      '<em>(On tapote le micro. Un, deux. Un, deux.)</em>',
+      'Bonjour à vous. Merci d\'être là. Surtout, merci d\'être là depuis le début.',
+      'Parce qu\'au début, soyons honnêtes, il n\'y avait rien à voir. Pas de devis, pas de transporteurs, juste une petite case pour laisser votre email. Il fallait y croire un peu.',
+      `<strong style="color:#243163;">Vous y avez cru.</strong> Vous êtes ${count} à avoir rempli cette case. Quelques secondes pour vous, un sacré coup de pouce pour nous deux.`,
+      'Depuis, on a frappé aux portes des transporteurs, on a construit, on a recommencé. Et nous y voilà : Dodomove ouvre pour de bon.',
+      '<strong>Alors merci d\'avoir cru en nous quand il n\'y avait encore rien à voir.</strong> Le buffet est imaginaire, mais l\'émotion est bien réelle.',
+    ],
+    next: 'La piste est à vous',
+  },
+  // Le merci, plus tendre
+  merci: {
+    subject: 'Merci d\'y avoir cru avant tout le monde',
+    hero: ['Merci', 'd\'y avoir cru'],
+    sub: 'Dodomove ouvre. C\'est à vous qu\'on pense en premier.',
+    image: { file: 'dodo-letchis', width: 270, height: 280, alt: 'Le dodo de Dodomove offre une grappe de letchis' },
+    speech: () => [
+      'Bonjour,',
+      'Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.',
+      'Vous auriez pu passer votre chemin. Vous nous avez fait confiance.',
+      '<strong style="color:#243163;">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu\'un qui nous dit « allez-y, je vous attends ».',
+      'Alors on y est allés. Dodomove est ouvert et on tenait à vous l\'annoncer nous-mêmes.',
+    ],
+    next: 'Et maintenant, si le cœur vous en dit',
+  },
+  // La promesse tenue, la plus courte
+  promesse: {
+    subject: 'On vous avait promis de vous prévenir',
+    hero: ['Chose promise,', 'chose due'],
+    sub: 'Dodomove est ouvert.',
+    image: { file: 'dodo-arrivee-plage-valise', width: 284, height: 280, alt: 'Le dodo de Dodomove arrive sur la plage avec sa valise' },
+    speech: () => [
+      'Bonjour,',
+      'Vous nous aviez laissé votre email sur une page presque vide. En échange, on vous avait fait une seule promesse : vous prévenir le jour venu.',
+      '<strong style="color:#243163;">Le jour est venu.</strong>',
+      'Aujourd\'hui, des transporteurs nous ont rejoints. Mais les premiers à nous avoir fait confiance, c\'est vous. Avant eux, avant tout le monde, presque les yeux fermés.',
+      '<strong>Ça nous touche beaucoup. Merci.</strong> À nous, maintenant, d\'être à la hauteur.',
+    ],
+    next: 'Nous sommes prêts, à vous de voir',
+  },
+};
+
 // Annonce de l'ouverture aux inscrits de la liste d'attente (scripts/annonce-liste-attente.js).
 // Mise en page à part, plus festive que les emails de service : c'est une lettre, pas une notification.
 // `count` : nombre d'inscrits, compté par le script au moment de l'envoi.
-function waitlistLaunchEmail({ vehicle = false, older = false, count = 71 } = {}) {
+function waitlistLaunchEmail({ vehicle = false, older = false, count = 71, version = 'discours' } = {}) {
+  const v = WAITLIST_SPEECHES[version];
   const formUrl = `https://devis.dodomove.fr/?utm_source=liste-attente&utm_medium=email&utm_campaign=ouverture-2027${vehicle ? '&utm_content=voiture' : ''}`;
   const YELLOW = '#EFB104';
   const HERO = '#CFD0F7';
-  const text = html => `<p style="margin:0 0 18px 0;font-family:${SANS};font-size:17px;line-height:1.65;color:${INK};">${html}</p>`;
+  const text = html => `<p style="margin:0 0 18px 0;font-family:${SANS};font-size:17px;line-height:1.65;color:${INK};">${html.replace(/ ([:?!»])/g, '&nbsp;$1').replace(/« /g, '«&nbsp;')}</p>`;
   const cta = label => `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;"><tr><td align="center" style="background:${CORAL};border-radius:32px;"><a href="${escapeHtml(formUrl)}" style="display:block;padding:19px 38px;font-family:${SANS};font-size:18px;font-weight:bold;color:#ffffff;text-decoration:none;">${label}</a></td></tr></table>`;
   const step = (file, w, h, title, line) => `<tr><td width="76" align="center" valign="middle" style="padding:10px 16px 10px 0;"><img src="${escapeHtml(imageUrl(file))}" alt="" width="${w}" height="${h}" style="display:block;width:${w}px;height:${h}px;border:0;"></td><td valign="middle" style="padding:10px 0;font-family:${SANS};font-size:16px;line-height:1.5;color:${INK};"><strong style="font-family:${SERIF};font-size:18px;color:${NAVY};">${title}</strong><br>${line}</td></tr>`;
-  const subject = vehicle ? 'Ça y est, votre voiture peut prendre le bateau' : 'Ça y est, on ouvre ! (et c\'est un peu grâce à vous)';
-  const preheader = 'Vous étiez là avant tout le monde. On ne l\'a pas oublié.';
+  const subject = v.subject;
+  const preheader = 'Vous avez cru en nous quand il n\'y avait encore rien à voir. Merci.';
   return {
     subject,
     html: `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title>
-<style>@media (max-width:480px){.pad{padding-left:24px!important;padding-right:24px!important}.outer{padding:0!important}.hero{font-size:38px!important}}</style></head>
+<style>@media (max-width:480px){.pad{padding-left:24px!important;padding-right:24px!important}.outer{padding:0!important}.hero{font-size:32px!important}}</style></head>
 <body style="margin:0;padding:0;background:${LAV_PALE};">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV_PALE};"><tr><td align="center" class="outer" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden;">
 <tr><td class="pad" align="center" bgcolor="${HERO}" style="background:${HERO};padding:28px 40px 0 40px;">
 <p style="margin:0 0 26px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">dodo<span style="color:${CORAL};">move</span></p>
-<p class="hero" style="margin:0 0 14px 0;font-family:${SERIF};font-size:48px;line-height:1.12;font-weight:bold;color:${NAVY};">Ça y est,<br><span style="background:${YELLOW};padding:0 10px;">on ouvre !</span></p>
-<p style="margin:0 0 20px 0;font-family:${SANS};font-size:18px;line-height:1.5;color:${NAVY};">Et vous étiez là avant tout le monde.</p>
-<img src="${escapeHtml(imageUrl('dodo-salut-soleil'))}" alt="Le dodo de Dodomove lève les bras, un collier de fleurs autour du cou" width="260" height="280" style="display:block;width:260px;height:280px;border:0;font-family:${SANS};font-size:14px;color:${NAVY};">
+<p class="hero" style="margin:0 0 14px 0;font-family:${SERIF};font-size:44px;line-height:1.16;font-weight:bold;color:${NAVY};">${v.hero[0]}<br><span style="background:${YELLOW};padding:0 10px;">${v.hero[1]}</span></p>
+<p style="margin:0 0 20px 0;font-family:${SANS};font-size:18px;line-height:1.5;color:${NAVY};">${v.sub}</p>
+<img src="${escapeHtml(imageUrl(v.image.file))}" alt="${escapeHtml(v.image.alt)}" width="${v.image.width}" height="${v.image.height}" style="display:block;width:${v.image.width}px;height:${v.image.height}px;border:0;font-family:${SANS};font-size:14px;color:${NAVY};">
 </td></tr>
 <tr><td class="pad" style="padding:38px 48px 6px 48px;">
-${text('Bonjour,')}
-${text('Un jour, vous avez croisé Dodomove. Il n\'y avait rien à essayer, juste une case pour laisser votre email. Et vous l\'avez laissé.')}
-${text(`<strong style="color:${NAVY};">De notre côté, chaque inscription faisait sonner nos deux boîtes mail.</strong> Une personne de plus qui se demandait comment faire traverser 10 000 km à ${vehicle ? 'sa voiture' : 'sa vie'} sans y laisser ses nerfs. Vous êtes ${count} à l\'avoir fait. Les jours où on doutait, ça nous a remis au travail.`)}
-${text('Alors pour l\'ouverture, on tenait à vous écrire à vous. <strong>Merci. Vraiment.</strong>')}
+${v.speech({ count }).map(text).join('\n')}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
-<p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Maintenant, à vous de jouer</p>
+<p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${v.next}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${step('dodo-tete-content', 51, 72, vehicle ? 'Vous décrivez votre voiture' : 'Vous racontez votre projet', 'Une seule fois, depuis votre téléphone.')}
-${step('dodo-tete-telephone', 58, 72, 'Les transporteurs vous appellent', 'Trois au plus, dans les trois jours. Pas de défilé d\'appels.')}
-${step('dodo-tete-clin-doeil', 58, 72, 'Vous comparez, vous choisissez', 'C\'est gratuit et vous ne vous engagez à rien.')}
+${step('dodo-tete-telephone', 58, 72, 'Les transporteurs vous appellent', 'Trois au plus, dans les trois jours.')}
+${step('dodo-tete-clin-doeil', 58, 72, 'Vous comparez, vous choisissez', 'C\'est gratuit et sans engagement.')}
 </table>
 <div style="height:16px;line-height:16px;">&nbsp;</div>
 ${cta(vehicle ? 'Je fais voyager ma voiture' : 'Je lance mon déménagement')}
@@ -544,8 +593,8 @@ ${cta(vehicle ? 'Je fais voyager ma voiture' : 'Je lance mon déménagement')}
 <tr><td class="pad" style="padding:34px 48px 8px 48px;">
 <p style="margin:0 0 10px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${older ? 'Le grand départ, c\'est déjà fait&nbsp;?' : 'Et vous, vous en êtes où&nbsp;?'}</p>
 ${text(older
-    ? 'Votre inscription date un peu, vous avez peut-être déjà les pieds dans le sable. Racontez-nous comment ça s\'est passé : ce qui a coincé, ce que vous auriez aimé savoir avant. Ça servira aux suivants.'
-    : 'Départ dans un mois, dans un an, projet tombé à l\'eau : répondez à cet email et racontez-nous. Pas de robot derrière, c\'est nous deux qui lisons et qui répondons.')}
+    ? 'Votre inscription date un peu, vous avez peut-être déjà posé vos valises. Si c\'est le cas, on adorerait savoir comment ça s\'est passé. Vos conseils aideront ceux qui partent après vous.'
+    : 'Un départ dans un mois, dans un an, un projet qui a changé de cap ? Répondez à cet email, on sera heureux de vous lire. C\'est nous deux qui répondons.')}
 <p style="margin:26px 0 34px 0;font-family:${SERIF};font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">À très vite,<br><span style="color:${CORAL};">Pierre et Marin</span></p>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td style="padding:20px 24px;font-family:${SANS};font-size:12px;line-height:1.6;color:${GREY};text-align:center;">
