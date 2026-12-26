@@ -220,7 +220,7 @@ function unlockedEmail({ contactFirstName, summary, contact, offer, reference, u
     addresses ? `<p style="margin:0;font-size:14px;color:${GREY};">${addresses}</p>` : '',
   ].filter(Boolean).join('\n');
   const body = `${greeting(contactFirstName)}
-${p(`${escapeHtml(firstName || 'Le particulier')} attend votre appel <strong>sous 24 h ouvrées</strong>. Présentez-vous de la part de Dodomove et citez <strong>${escapeHtml(reference)}</strong> : nous lui avons annoncé ce numéro.`)}
+${p(`${escapeHtml(firstName || 'Le particulier')} attend votre appel <strong>sous 24 h ouvrées</strong>. Dites simplement que vous appelez pour sa demande de devis faite sur Dodomove : nous avons annoncé votre appel.`)}
 ${block ? tinted(block) : ''}
 ${card([
     ['Date', summary.date],
@@ -257,12 +257,12 @@ ${button(`${requestUrl}#dossier`, hasVehicle ? 'Compléter ma demande' : 'Ajoute
 <p style="margin:0;font-size:13px;color:${GREY};">Seuls les transporteurs qui retiennent votre demande les verront.</p>`);
 }
 
-function requestSentEmail({ firstName, summary, reference, carriersCount, requestUrl, hasVehicle = false, vehicleName = '' }) {
+function requestSentEmail({ firstName, summary, carriersCount, requestUrl, hasVehicle = false, vehicleName = '' }) {
   const many = carriersCount > 1;
   const body = `${p(`Nous l'avons envoyée à <strong>${carriersLabel(carriersCount)}</strong> qui couvre${many ? 'nt' : ''} votre trajet ${escapeHtml(summary.routeShort)}. Jamais plus de trois : pas de flot d'appels.`)}
 ${steps([
     'Dès qu\'un transporteur s\'engage, nous vous envoyons son nom.',
-    `Il vous contacte dans les trois jours en citant votre référence <strong>${escapeHtml(reference)}</strong>.`,
+    'Il vous contacte dans les trois jours, par téléphone ou par email.',
     'Vous comparez et choisissez. C\'est gratuit et sans engagement.',
   ])}
 ${completeBlock(requestUrl, hasVehicle, vehicleName)}
@@ -284,14 +284,14 @@ ${small('Votre espace Dodomove garde tout au même endroit : suivi de la demande
 
 // 4. Au particulier, à chaque déblocage : un transporteur va le contacter (décision D13)
 // vehicleForDossier : « Peugeot 308 » si la demande a un véhicule et pas encore de carte grise (lot 3)
-function customerNotifiedEmail({ firstName, partnerName, summary, reference, requestUrl, vehicleForDossier = '' }) {
+function customerNotifiedEmail({ firstName, partnerName, summary, requestUrl, vehicleForDossier = '' }) {
   const name = partnerName || 'Un transporteur';
   const dossier = vehicleForDossier
     ? p(`Il vous demandera la carte grise de votre ${escapeHtml(vehicleForDossier)}. Ajoutez-la dans votre espace : il la verra tout de suite.`, 'font-size:15px;margin:14px 0 0 0;')
     : '';
   const body = `${greeting(firstName)}
 ${p(`<strong>${escapeHtml(name)}</strong> a étudié votre projet ${escapeHtml(summary.routeShort)}. Il vous appelle ou vous écrit <strong>sous 24 heures ouvrées</strong> pour vous proposer un devis.`)}
-${tinted(`<strong style="color:${NAVY};">Pour le reconnaître</strong> : il se présente de la part de Dodomove et cite votre référence <strong>${escapeHtml(reference)}</strong>.`, LAV_PALE)}
+${tinted(`<strong style="color:${NAVY};">Pour le reconnaître</strong> : ${escapeHtml(name)} vous parlera de votre demande de devis faite sur Dodomove.`, LAV_PALE)}
 ${h2('Pour comparer les devis')}
 ${p('Demandez à chaque transporteur :', 'margin:0 0 6px 0;font-size:15px;')}
 ${steps([
@@ -306,7 +306,7 @@ ${small('Pas de nouvelles d\'ici deux jours ouvrés ? Répondez à cet email, no
   return {
     subject: `${name} va vous contacter pour votre devis`,
     html: layout({
-      preheader: `Sous 24 h ouvrées. Il citera votre référence ${reference}.`,
+      preheader: 'Sous 24 h ouvrées, par téléphone ou par email.',
       title: `${name} va vous contacter`,
       illustration: ILLUSTRATIONS.telephone,
       body,

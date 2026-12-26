@@ -30,7 +30,7 @@ const DISPATCH_TABLE = process.env.AIRTABLE_DISPATCH_TABLE || 'Envois';
 const PARTNERS_TABLE = process.env.AIRTABLE_PARTNERS_TABLE || 'Partenaires';
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
 const SENDER = 'Dodomove <hello@dodomove.fr>';
-const REPLY_TO = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
+const REPLY_TO = require('./team-emails').alertEmails();
 
 const REFERENCE_PATTERN = /^DM-\d{6}-\d{3}$/;
 const RECORD_ID_PATTERN = /^rec[A-Za-z0-9]{14}$/;

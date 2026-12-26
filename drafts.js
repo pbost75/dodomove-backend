@@ -22,7 +22,7 @@ const emails = require('./lead-emails');
 const DRAFTS_TABLE = process.env.AIRTABLE_DRAFTS_TABLE || 'Brouillons';
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
-const REPLY_TO = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
+const REPLY_TO = require('./team-emails').alertEmails();
 const SENDER = 'Dodomove <hello@dodomove.fr>';
 const AIRTABLE_CONTENT_URL = 'https://content.airtable.com/v0';
 

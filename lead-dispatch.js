@@ -20,9 +20,9 @@ const DISPATCH_TABLE = process.env.AIRTABLE_DISPATCH_TABLE || 'Envois';
 const LINK_VALIDITY_HOURS = 72;          // D6
 const CONVENTION_VERSION = 'convention-2026-10-29';
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
-const ALERT_EMAIL = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
+const ALERT_EMAIL = require('./team-emails').alertEmails();
 // Pause d'un partenaire en test : Pierre et Marin (adresses séparées par des virgules)
-const TEAM_EMAILS = (process.env.LEAD_TEAM_EMAILS || ALERT_EMAIL).split(',').map(e => e.trim()).filter(Boolean);
+const TEAM_EMAILS = require('./team-emails').teamEmails();
 const SENDER = 'Dodomove <hello@dodomove.fr>';
 const emailList = value => String(value || '').split(',').map(e => e.trim()).filter(Boolean);
 // Mode test : une demande faite avec une de ces adresses suit tout le circuit comme au lancement,

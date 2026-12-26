@@ -23,7 +23,7 @@ const REMINDER_CHECK_MINUTES = 30;
 const DAY_MS = 24 * 3600 * 1000;
 const REFERENCE_PATTERN = /^DM-\d{6}-\d{3}$/;
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
-const REPLY_TO = process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com';
+const REPLY_TO = require('./team-emails').alertEmails();
 const SENDER = 'Dodomove <hello@dodomove.fr>';
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 

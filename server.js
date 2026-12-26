@@ -319,12 +319,12 @@ startRetentionSchedule(drafts, { requestFiles });
 // Récap quotidien par partenaire à Pierre et Marin (LEAD_DAILY_REPORT_ENABLED=true)
 require('./daily-report').startDailyReport({ base, resend, isTestRequest: require('./lead-dispatch').isTestRequest });
 
-// Une demande qu'Airtable a refusée part par email à Pierre pour ne pas être perdue
+// Une demande qu'Airtable a refusée part par email à l'équipe pour ne pas être perdue
 async function backupLostRequest(reference, payload, reason) {
   try {
     const { error } = await resend.emails.send({
       from: 'Dodomove <hello@dodomove.fr>',
-      to: process.env.LEAD_ALERT_EMAIL || 'bost.analytics@gmail.com',
+      to: require('./team-emails').alertEmails(),
       subject: `[Dodomove] Demande non enregistrée dans Airtable : ${reference}`,
       text: `Airtable a refusé la demande ${reference} (${reason}).\nÀ ressaisir à la main :\n\n${JSON.stringify(payload, null, 2)}`,
     });
@@ -930,7 +930,7 @@ app.post('/send-email', async (req, res) => {
       const days = Array.isArray(availableDays) ? availableDays.join(', ') : '';
       const { error } = await resend.emails.send({
         from: 'Dodomove <hello@dodomove.fr>',
-        to: ['bost.analytics@gmail.com'], // Email de support
+        to: require('./team-emails').teamEmails(), // Équipe : Pierre et Marin
         subject: `[Rappel demandé] ${requestId}`,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -974,7 +974,7 @@ app.post('/send-email', async (req, res) => {
       console.log('Envoi de l\'email de contact via Resend...');
           const { data, error } = await resend.emails.send({
       from: 'DodoPartage <hello@dodomove.fr>',
-        to: ['bost.analytics@gmail.com'], // Email de support
+        to: require('./team-emails').teamEmails(), // Équipe : Pierre et Marin
         replyTo: [clientEmail], // Permettre de répondre directement au client
         subject: `[Contact Funnel] ${subject}`,
         html: `

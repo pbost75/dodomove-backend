@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { subscribers, waveOf } = require('../scripts/annonce-liste-attente');
 const { dueReviews } = require('../scripts/demande-avis');
-const { waitlistLaunchEmail, reviewRequestEmail } = require('../lead-emails');
+const emails = require('../lead-emails');
+const { waitlistLaunchEmail, reviewRequestEmail } = emails;
 
 test('waiting list: one line per person, latest sign-up, template rows ignored', () => {
   const csv = '"<span class=""x"">Email</span>",Post,"Submitted on"\n"A@b.fr","Accueil","juin 2, 2026 8:00"\na@b.fr,"Envoyer une voiture à la Réunion","juillet 3, 2026 8:00"\n{email},Accueil,"mai 1, 2026 8:00"\n';
@@ -26,4 +27,19 @@ test('review request: everyone once, 10 to 45 days after the first unlock, never
 test('outreach emails stay honest: no more than three carriers, no sorting by satisfaction', () => {
   assert.match(waitlistLaunchEmail({ vehicle: true }).html, /Trois au plus, dans les trois jours/);
   assert.match(reviewRequestEmail({ firstName: 'Camille', routeShort: 'Paris → Saint-Denis' }).html, /bon ou mauvais/);
+});
+
+test('aucun email ne demande de citer la référence pendant l\'appel', () => {
+  const summary = { routeShort: 'Paris → Saint-Denis' };
+  for (const mail of [
+    emails.requestSentEmail({ firstName: 'Léa', summary, carriersCount: 2, requestUrl: 'https://x.test' }),
+    emails.customerNotifiedEmail({ firstName: 'Léa', partnerName: 'Alizés', summary, requestUrl: 'https://x.test' }),
+  ]) assert.doesNotMatch(mail.html, /votre référence|undefined/);
+});
+
+test('réponses et alertes : toute l\'équipe, sinon Pierre', () => {
+  const { alertEmails, teamEmails } = require('../team-emails');
+  assert.deepEqual(alertEmails({ LEAD_TEAM_EMAILS: 'a@x.fr, b@x.fr' }), ['a@x.fr', 'b@x.fr']);
+  assert.deepEqual(teamEmails({ LEAD_ALERT_EMAIL: 'a@x.fr' }), ['a@x.fr']);
+  assert.equal(alertEmails({}).length, 1);
 });
