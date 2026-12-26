@@ -17,9 +17,9 @@ const VEHICLES_TABLE = 'tblVffkJ0XQx5wB9L';
 const PARTNERS_TABLE = process.env.AIRTABLE_PARTNERS_TABLE || 'Partenaires';
 const DISPATCH_TABLE = process.env.AIRTABLE_DISPATCH_TABLE || 'Envois';
 
-const LINK_VALIDITY_HOURS = 72;          // D6
 const CONVENTION_VERSION = 'convention-2026-10-29';
 const FUNNEL_URL = process.env.FUNNEL_URL || 'https://devis.dodomove.fr';
+const { expiryEnabled, linkDeadline, isLinkClosed } = require('./link-expiry');
 const ALERT_EMAIL = require('./team-emails').alertEmails();
 // Pause d'un partenaire en test : Pierre et Marin (adresses séparées par des virgules)
 const TEAM_EMAILS = require('./team-emails').teamEmails();
@@ -395,7 +395,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       const summary = buildSummary(fields, vehicles);
       const categoryKey = priceCategory(fields);
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + LINK_VALIDITY_HOURS * 3600 * 1000);
+      const expiresAt = linkDeadline(now);
       let sent = 0;
 
       for (const partner of chosen) {
@@ -426,7 +426,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
             offer,
             recipientsCount: chosen.length,
             unlockUrl: url,
-            expiresLabel: expiresLabel(expiresAt),
+            expiresLabel: expiryEnabled() ? expiresLabel(expiresAt) : '',
           }), unlockUrl, { test });
           sent++;
         } catch (error) {
@@ -494,8 +494,13 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       recipientsCount: d.destinataires || 1,
       unlocked,
       unlockedAt: d.debloque_le || null,
-      expired: !unlocked && d.expire_le && new Date(d.expire_le) < new Date(),
-      expiresAt: d.expire_le || null,
+      expired: !unlocked && isLinkClosed({
+        expiresAt: d.expire_le,
+        departure: request.fields.moving_is_flexible
+          ? (request.fields.moving_end_date || request.fields.moving_start_date)
+          : request.fields.moving_exact_date,
+      }),
+      expiresAt: expiryEnabled() ? (d.expire_le || null) : null,
       contact: unlocked ? fullContact(request.fields) : null,
       photosCount: photosCount(request.fields),
       photos: unlocked ? requestPhotos(request.fields) : [],

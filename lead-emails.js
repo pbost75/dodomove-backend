@@ -190,7 +190,7 @@ ${card([
 ${p(price, 'margin:0 0 6px 0;font-size:15px;')}
 ${p(escapeHtml(others), `font-size:15px;color:${GREY};`)}
 ${button(unlockUrl, 'Voir et débloquer')}
-${small(`Rien n'est débloqué ni facturé avant votre confirmation sur la page.${expiresLabel ? ` Lien valable jusqu'au ${escapeHtml(expiresLabel)}.` : ''}`)}`;
+${small(`Rien n'est débloqué ni facturé avant votre confirmation sur la page.${expiresLabel ? ` Lien valable jusqu'au ${escapeHtml(expiresLabel)}.` : ' Le particulier attend des nouvelles rapidement.'}`)}`;
   const preheader = [
     summary.date ? `Départ ${onDate(summary.date)}.` : '',
     offer.free ? 'Déblocage offert.' : `Déblocage ${formatEuros(offer.amount)}.`,
