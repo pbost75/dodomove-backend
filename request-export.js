@@ -4,8 +4,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const PDFDocument = require('pdfkit');
-const JSZip = require('jszip');
 
 const LOGO = path.join(__dirname, 'assets', 'logo-dodomove.png');
 const NAVY = '#243163';
@@ -35,6 +33,8 @@ function pdfText(value) {
 }
 
 function buildPdf(view) {
+  // Chargé à la demande : un souci de cette librairie ne doit jamais empêcher le serveur de démarrer
+  const PDFDocument = require('pdfkit');
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Demande ${view.reference}`, Author: 'Dodomove' } });
     const chunks = [];
@@ -94,6 +94,7 @@ async function download(file, fetchFile) {
 }
 
 async function buildExport(view, { fetchFile = fetch } = {}) {
+  const JSZip = require('jszip');
   const zip = new JSZip();
   const name = `Dodomove-${view.reference}`;
   zip.file(`${name}.pdf`, await buildPdf(view));
