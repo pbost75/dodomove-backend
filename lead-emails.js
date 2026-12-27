@@ -1,7 +1,7 @@
 // Emails du circuit partenaires et du particulier.
 // Maquettes validées par Pierre le 10/12/2026 :
 // kompasio/dodomove/site-web/emails/maquettes-2026-12/ (LISEZMOI.md, _generer.js).
-// Ton : kompasio/dodomove/site-web/emails/TON.md (« dans les 72 heures » côté particulier, décision du 27/12/2026).
+// Ton : kompasio/dodomove/site-web/emails/TON.md (« dans les trois jours » côté particulier).
 // Une colonne de 560 px en tableaux et styles en ligne (Gmail, Outlook), un seul bouton par email,
 // lisible sans images. Tout texte qui vient des données passe par escapeHtml.
 
@@ -27,12 +27,6 @@ const ILLUSTRATIONS = {
 
 function imageUrl(file) {
   return `${process.env.FUNNEL_URL || 'https://devis.dodomove.fr'}/images/email/${file}.png`;
-}
-
-// Le vrai logo ; sans les images, le nom s'affiche à la place
-function logo() {
-  const url = `${process.env.FUNNEL_URL || 'https://devis.dodomove.fr'}/images/email/logo-dodomove.png`;
-  return `<img src="${escapeHtml(url)}" alt="Dodomove" width="140" height="42" style="display:block;width:140px;height:42px;border:0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">`;
 }
 
 function escapeHtml(value) {
@@ -67,7 +61,7 @@ function layout({ preheader, title, body, illustration, audience }) {
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV_PALE};"><tr><td align="center" class="outer" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-<tr><td style="padding:4px 4px 14px 4px;">${logo()}</td></tr>
+<tr><td style="padding:4px 4px 14px 4px;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};letter-spacing:-0.3px;">dodo<span style="color:${CORAL};">move</span></td></tr>
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #E4E5F5;">
 ${illus}
@@ -117,6 +111,11 @@ function h2(text) {
   return `<p style="margin:22px 0 8px 0;font-family:${SERIF};font-size:18px;font-weight:bold;color:${NAVY};">${escapeHtml(text)}</p>`;
 }
 
+// Cases à cocher du bloc « Complétez votre demande » ([titre, sous-titre] en texte)
+function checklist(items) {
+  return items.map(([t, sub]) => `<tr><td style="padding:8px 12px 8px 0;vertical-align:top;width:22px;"><div style="width:20px;height:20px;border:2px solid ${NAVY};border-radius:6px;background:#ffffff;"></div></td><td style="padding:8px 0;font-family:${SANS};font-size:15px;line-height:1.45;color:${INK};"><strong style="color:${NAVY};">${escapeHtml(t)}</strong><br><span style="font-size:14px;color:${GREY};">${escapeHtml(sub)}</span></td></tr>`).join('');
+}
+
 function tinted(inner, bg = LAV) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:${bg};border-radius:12px;margin:8px 0 4px 0;"><tr><td style="padding:18px 20px;font-family:${SANS};font-size:15px;line-height:1.55;color:${INK};">${inner}</td></tr></table>`;
 }
@@ -164,18 +163,6 @@ function carriersLabel(count) {
 
 const join = (...parts) => parts.filter(Boolean).join(', ');
 
-// Liste d'objets courte pour l'email : les premiers, sans les volumes, puis « et N autres ».
-// La liste complète est sur la page de la demande.
-function shortItems(description, max = 5) {
-  const lines = String(description || '').split('\n')
-    .map(l => l.replace(/\s*\((\d+)x - [^)]*\)\s*$/, (_, n) => (Number(n) > 1 ? ` × ${n}` : '')).trim())
-    .filter(Boolean);
-  const text = lines.slice(0, max).join(', ');
-  const rest = lines.length - max;
-  if (rest > 0) return `${text} et ${rest} autre${rest > 1 ? 's' : ''} (liste complète sur la page)`;
-  return clip(text, 220);
-}
-
 // 1. Au partenaire : nouvelle demande, sans coordonnées
 // summary.vehiclesCount : nombre de véhicules (buildSummary), pour l'objet « 25 m³ + 1 véhicule »
 function newRequestEmail({ contactFirstName, summary, offer, recipientsCount, unlockUrl, expiresLabel }) {
@@ -197,7 +184,7 @@ ${card([
     ['Enlèvement', join(summary.pickup, summary.departure)],
     ['Livraison', join(summary.delivery, summary.arrival)],
     ['Motif', summary.reason],
-    ['Objets', shortItems(summary.description)],
+    ['Objets', summary.description],
     ['Photos', summary.photos],
   ])}
 ${p(price, 'margin:0 0 6px 0;font-size:15px;')}
@@ -223,17 +210,17 @@ function unlockedEmail({ contactFirstName, summary, contact, offer, reference, u
     ? 'Demande offerte, non facturée.'
     : `${formatEuros(offer.amount)} sur votre facture mensuelle.`;
   const addresses = [
-    contact.departureStreet ? `<strong>Départ :</strong> ${escapeHtml(contact.departureStreet)}` : '',
-    contact.arrivalStreet ? `<strong>Arrivée :</strong> ${escapeHtml(contact.arrivalStreet)}` : '',
+    contact.departureStreet ? `Départ : ${escapeHtml(contact.departureStreet)}` : '',
+    contact.arrivalStreet ? `Arrivée : ${escapeHtml(contact.arrivalStreet)}` : '',
   ].filter(Boolean).join('<br>');
   const block = [
     contact.name ? `<p style="margin:0 0 4px 0;font-family:${SERIF};font-size:20px;font-weight:bold;color:${NAVY};">${escapeHtml(contact.name)}</p>` : '',
     contact.phone ? `<p style="margin:0 0 2px 0;font-size:18px;"><a href="tel:${escapeHtml(phoneHref)}" style="color:${NAVY};font-weight:bold;text-decoration:none;">${escapeHtml(contact.phone)}</a></p>` : '',
     contact.email ? `<p style="margin:0 0 10px 0;"><a href="mailto:${escapeHtml(contact.email)}" style="color:${NAVY};">${escapeHtml(contact.email)}</a></p>` : '',
-    addresses ? `<p style="margin:0;font-size:15px;">${addresses}</p>` : '',
+    addresses ? `<p style="margin:0;font-size:14px;color:${GREY};">${addresses}</p>` : '',
   ].filter(Boolean).join('\n');
   const body = `${greeting(contactFirstName)}
-${p(`${escapeHtml(contact.name || 'Le particulier')} attend votre appel <strong>sous 24 h ouvrées</strong>. Dites simplement que vous appelez pour sa demande de devis faite sur Dodomove : nous avons annoncé votre appel.`)}
+${p(`${escapeHtml(firstName || 'Le particulier')} attend votre appel <strong>sous 24 h ouvrées</strong>. Dites simplement que vous appelez pour sa demande de devis faite sur Dodomove : nous avons annoncé votre appel.`)}
 ${block ? tinted(block) : ''}
 ${card([
     ['Date', summary.date],
@@ -255,44 +242,38 @@ ${small(`${escapeHtml(billing)} Le bouton rouvre la demande à tout moment.`)}`;
   };
 }
 
-// 3. Au particulier, dès l'envoi aux transporteurs : demande reçue et transmise.
-// Le bloc « gagner du temps » suit ce qui existe déjà : photos jointes ou non, carte grise à ajouter
-// (vehicleName, vide si pas de véhicule ou déjà fournie). Rien à ajouter : pas de bloc (27/12/2026).
-const MAX_PHOTOS = 10;
-function saveTimeBlock({ requestUrl, vehicleName, photosCount }) {
-  const count = Number(photosCount) || 0;
-  const canAddPhotos = count < MAX_PHOTOS;
-  if (!vehicleName && !canAddPhotos) return '';
-  const photos = !canAddPhotos ? ''
-    : count
-      ? `${count > 1 ? `Vos ${count} photos sont bien jointes` : 'Votre photo est bien jointe'}. Vous pouvez en rajouter si vous le souhaitez.`
-      : 'Quelques photos de vos affaires aident à estimer le volume. Prises au téléphone, elles suffisent.';
-  const registration = vehicleName
-    ? `Le transporteur vous demandera la carte grise de votre ${escapeHtml(vehicleName)}. Ajoutez-la dès maintenant, ce sera fait.`
-    : '';
-  const label = vehicleName ? 'Ajouter ma carte grise' : count ? 'Rajouter des photos' : 'Ajouter des photos';
-  return tinted(`<p style="margin:0 0 6px 0;font-family:${SERIF};font-size:18px;font-weight:bold;color:${NAVY};">Vous voulez gagner du temps ?</p>
-${[registration, photos].filter(Boolean).map(t => p(t, 'margin:0 0 8px 0;')).join('\n')}
-${button(`${requestUrl}#dossier`, label)}
-<p style="margin:0;font-size:13px;color:${GREY};">C'est facultatif. Seuls les transporteurs qui retiennent votre demande les verront.</p>`);
+// 3. Au particulier, dès l'envoi aux transporteurs : demande reçue et transmise
+// hasVehicle : le bloc « Complétez votre demande » propose aussi la carte grise (Pierre, 10/12).
+// vehicleName : « Peugeot 308 », pour nommer la carte grise (facultatif).
+function completeBlock(requestUrl, hasVehicle, vehicleName) {
+  const photos = ['Quelques photos de vos affaires', 'Les gros meubles, l\'électroménager, une pièce pleine.'];
+  const items = hasVehicle
+    ? [[`La carte grise de votre ${vehicleName || 'véhicule'}`, 'Une photo prise au téléphone suffit.'], photos]
+    : [photos];
+  return tinted(`<p style="margin:0 0 4px 0;font-family:${SERIF};font-size:18px;font-weight:bold;color:${NAVY};">Complétez votre demande</p>
+<p style="margin:0 0 6px 0;">Avec ${hasVehicle ? 'ces éléments' : 'des photos'}, les transporteurs chiffrent plus juste et vous posent moins de questions au téléphone.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%">${checklist(items)}</table>
+${button(`${requestUrl}#dossier`, hasVehicle ? 'Compléter ma demande' : 'Ajouter mes photos')}
+<p style="margin:0;font-size:13px;color:${GREY};">Seuls les transporteurs qui retiennent votre demande les verront.</p>`);
 }
 
-function requestSentEmail({ firstName, summary, carriersCount, requestUrl, vehicleName = '', photosCount = 0 }) {
+function requestSentEmail({ firstName, summary, carriersCount, requestUrl, hasVehicle = false, vehicleName = '' }) {
   const many = carriersCount > 1;
   const body = `${p(`Nous l'avons envoyée à <strong>${carriersLabel(carriersCount)}</strong> qui couvre${many ? 'nt' : ''} votre trajet ${escapeHtml(summary.routeShort)}. Jamais plus de trois : pas de flot d'appels.`)}
 ${steps([
-    'Dès qu\'un transporteur retient votre demande, nous vous prévenons par email.',
-    'Il vous contacte dans les 72 heures, par téléphone ou par email.',
+    'Dès qu\'un transporteur s\'engage, nous vous envoyons son nom.',
+    'Il vous contacte dans les trois jours, par téléphone ou par email.',
     'Vous comparez et choisissez. C\'est gratuit et sans engagement.',
   ])}
-${saveTimeBlock({ requestUrl, vehicleName, photosCount })}
+${completeBlock(requestUrl, hasVehicle, vehicleName)}
 ${h2('En attendant')}
 ${p('Décrochez aux numéros inconnus ces prochains jours : l\'appel peut venir de métropole comme de La Réunion. Sans nouvelles, regardez vos courriers indésirables.', 'font-size:15px;')}
-${small(`<a href="${escapeHtml(requestUrl)}" style="color:${GREY};">Suivre ma demande</a>. Une question ? Répondez simplement à cet email.`)}`;
+${small('Votre espace Dodomove garde tout au même endroit : suivi de la demande, photos, documents. Une question ? Répondez simplement à cet email.')}`;
+  const who = many ? `${carriersCount} transporteurs l'étudient.` : 'Un transporteur l\'étudie.';
   return {
     subject: `Votre demande ${summary.routeShort} est transmise`,
     html: layout({
-      preheader: `${many ? `${carriersCount} transporteurs l'étudient.` : 'Un transporteur l\'étudie.'} Premier contact dans les 72 heures.`,
+      preheader: `${who} ${hasVehicle ? 'Ajoutez votre carte grise et des photos.' : 'Ajoutez des photos pour des devis plus justes.'}`,
       title: firstName ? `Merci ${firstName}, votre demande est transmise` : 'Merci, votre demande est transmise',
       illustration: ILLUSTRATIONS.carton,
       body,
@@ -301,30 +282,32 @@ ${small(`<a href="${escapeHtml(requestUrl)}" style="color:${GREY};">Suivre ma de
   };
 }
 
-// 4. Au particulier, à chaque déblocage : un transporteur va le contacter (décision D13).
-// Jamais le nom du transporteur : le client l'appellerait avant lui (Marin, 27/12/2026).
-// another : ce n'est pas le premier à retenir la demande. hasVehicle : rappel de la carte grise, à
-// donner directement au transporteur (plus d'ajout sur Dodomove une fois la demande débloquée).
-function customerNotifiedEmail({ firstName, summary, requestUrl, another = false, needsRegistration = false }) {
-  const who = another ? 'Un autre transporteur' : 'Un transporteur';
+// 4. Au particulier, à chaque déblocage : un transporteur va le contacter (décision D13)
+// vehicleForDossier : « Peugeot 308 » si la demande a un véhicule et pas encore de carte grise (lot 3)
+function customerNotifiedEmail({ firstName, partnerName, summary, requestUrl, vehicleForDossier = '' }) {
+  const name = partnerName || 'Un transporteur';
+  const dossier = vehicleForDossier
+    ? p(`Il vous demandera la carte grise de votre ${escapeHtml(vehicleForDossier)}. Ajoutez-la dans votre espace : il la verra tout de suite.`, 'font-size:15px;margin:14px 0 0 0;')
+    : '';
   const body = `${greeting(firstName)}
-${p(`<strong>${who}</strong> a retenu votre projet ${escapeHtml(summary.routeShort)}. Il vous appelle ou vous écrit <strong>sous 24 heures ouvrées</strong> pour vous proposer un devis.`)}
-${tinted(`<strong style="color:${NAVY};">Pour le reconnaître</strong> : il vous parlera de votre demande de devis faite sur Dodomove.`, LAV_PALE)}
+${p(`<strong>${escapeHtml(name)}</strong> a étudié votre projet ${escapeHtml(summary.routeShort)}. Il vous appelle ou vous écrit <strong>sous 24 heures ouvrées</strong> pour vous proposer un devis.`)}
+${tinted(`<strong style="color:${NAVY};">Pour le reconnaître</strong> : ${escapeHtml(name)} vous parlera de votre demande de devis faite sur Dodomove.`, LAV_PALE)}
 ${h2('Pour comparer les devis')}
 ${p('Demandez à chaque transporteur :', 'margin:0 0 6px 0;font-size:15px;')}
 ${steps([
+    'le volume retenu, et comment il l\'a estimé ;',
     'livraison à votre porte ou retrait au port ;',
     'ce que couvre l\'assurance, et pour quelle valeur ;',
     'ce qui n\'est pas compris : taxes à l\'arrivée, stockage.',
   ])}
-${p(`Des photos ou un document à transmettre ? Envoyez-les-lui directement.${needsRegistration ? ' Il aura besoin de votre carte grise.' : ''}`, 'font-size:15px;margin:14px 0 0 0;')}
-${button(requestUrl, 'Suivre ma demande')}
+${dossier}
+${vehicleForDossier ? button(`${requestUrl}#dossier`, 'Ajouter ma carte grise') : button(requestUrl, 'Ouvrir mon espace')}
 ${small('Pas de nouvelles d\'ici deux jours ouvrés ? Répondez à cet email, nous relançons le transporteur.')}`;
   return {
-    subject: `${who} va vous contacter pour votre devis`,
+    subject: `${name} va vous contacter pour votre devis`,
     html: layout({
       preheader: 'Sous 24 h ouvrées, par téléphone ou par email.',
-      title: `${who} va vous contacter`,
+      title: `${name} va vous contacter`,
       illustration: ILLUSTRATIONS.telephone,
       body,
       audience: 'customer',
@@ -455,7 +438,7 @@ function confirmRequestEmail({ firstName, summary, reference, confirmUrl, validi
   const body = `${isFirst ? '' : greeting(firstName)}
 ${p(v.intro(route))}
 ${button(confirmUrl, 'Confirmer et envoyer ma demande')}
-${p('Ensuite, nous l\'envoyons à trois transporteurs au plus. Ils vous contactent dans les 72 heures.', `font-size:15px;color:${INK};`)}
+${p('Ensuite, nous l\'envoyons à trois transporteurs au plus. Ceux qui s\'engagent vous contactent dans les trois jours.', `font-size:15px;color:${INK};`)}
 ${card([['Trajet', summary.routeShort], ['Date', summary.date], ['Référence', reference]])}
 ${small(escapeHtml(closing))}`;
   return {
@@ -537,7 +520,7 @@ function waitlistLaunchEmail({ vehicle = false, older = false } = {}) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV_PALE};"><tr><td align="center" class="outer" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden;">
 <tr><td class="pad" align="center" bgcolor="${HERO}" style="background:${HERO};padding:28px 40px 0 40px;">
-<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 26px auto;"><tr><td>${logo()}</td></tr></table>
+<p style="margin:0 0 26px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">dodo<span style="color:${CORAL};">move</span></p>
 <p class="hero" style="margin:0 0 14px 0;font-family:${SERIF};font-size:44px;line-height:1.16;font-weight:bold;color:${NAVY};">Bonne année,<br><span style="background:${YELLOW};padding:0 10px;">on est ouverts !</span></p>
 <p style="margin:0 0 20px 0;font-family:${SANS};font-size:18px;line-height:1.5;color:${NAVY};">Merci d'avoir été là avant tout le monde.</p>
 <img src="${escapeHtml(imageUrl('dodo-letchis'))}" alt="Le dodo de Dodomove vous offre une grappe de letchis" width="270" height="280" style="display:block;width:270px;height:280px;border:0;font-family:${SANS};font-size:14px;color:${NAVY};">
@@ -545,25 +528,29 @@ function waitlistLaunchEmail({ vehicle = false, older = false } = {}) {
 <tr><td class="pad" style="padding:38px 48px 6px 48px;">
 ${text('Bonjour,')}
 ${text('Le jour où vous avez croisé Dodomove, il n\'y avait pas grand-chose à voir. Une idée, une page et une case pour laisser votre email.')}
-${text(`Vous nous avez fait confiance. <strong style="color:${NAVY};">Merci pour ça.</strong>`)}
+${text('Vous auriez pu passer votre chemin. Vous nous avez fait confiance.')}
+${text(`<strong style="color:${NAVY};">Merci pour ça.</strong> On ne sait pas si vous vous en souvenez. Nous, si : chaque inscription arrivait dans nos deux boîtes mail, comme quelqu'un qui nous dit « allez-y, je vous attends ».`)}
 ${text(`Alors on y est allés. <strong style="color:${NAVY};">Dodomove est enfin là, pour traverser l'océan l'esprit tranquille.</strong>`)}
+${text('Déménager entre la Métropole et les DOM, c\'est mille choses à penser. On veut vous en enlever quelques-unes et vous laisser la place pour le reste : les au revoir, l\'excitation, la nouvelle vie qui commence.')}
 </td></tr>
 <tr><td class="pad" style="padding:6px 48px 0 48px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${LAV};border-radius:20px;"><tr><td style="padding:24px 24px 28px 24px;">
 <p style="margin:0 0 8px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">Et maintenant, à vous de jouer</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${step('dodo-tete-content', 51, 72, vehicle ? 'Vous décrivez votre voiture' : 'Vous racontez votre projet', 'Une seule fois, depuis votre téléphone.')}
-${step('dodo-tete-telephone', 58, 72, 'Les transporteurs vous appellent', 'Trois au plus, dans les 72 heures.')}
+${step('dodo-tete-telephone', 58, 72, 'Les transporteurs vous appellent', 'Trois au plus, dans les trois jours.')}
 ${step('dodo-tete-clin-doeil', 58, 72, 'Vous comparez, vous choisissez', 'C\'est gratuit et sans engagement.')}
 </table>
 <div style="height:16px;line-height:16px;">&nbsp;</div>
 ${cta(vehicle ? 'Je fais voyager ma voiture' : 'Je lance mon déménagement')}
 </td></tr></table></td></tr>
 <tr><td class="pad" style="padding:34px 48px 8px 48px;">
+<p style="margin:0 0 10px 0;font-family:${SERIF};font-size:22px;font-weight:bold;color:${NAVY};">${older ? 'Le grand départ, c\'est déjà fait&nbsp;?' : 'Et vous, vous en êtes où&nbsp;?'}</p>
 ${text(older
-    ? 'Vous avez déjà posé vos valises ? Répondez à cet email et racontez-nous : on lit tout, tous les deux.'
-    : 'Votre projet a changé, ou une question ? Répondez à cet email : on lit tout, tous les deux.')}
+    ? 'Votre inscription date un peu, vous avez peut-être déjà posé vos valises. Si c\'est le cas, on adorerait savoir comment ça s\'est passé. Vos conseils aideront ceux qui partent après vous.'
+    : 'Un départ dans un mois, dans un an, un projet qui a changé de cap ? Répondez à cet email, on sera heureux de vous lire. C\'est nous deux qui répondons.')}
 ${text('Belle année à vous, où que vous posiez vos cartons.')}
-<p style="margin:0 0 36px 0;font-family:${SANS};font-size:17px;line-height:1.5;color:${INK};"><strong style="color:${NAVY};">Pierre et Marin</strong><br><span style="font-size:14px;color:${GREY};">Les deux derrière Dodomove</span></p>
+<p style="margin:0 0 26px 0;font-family:${SANS};font-size:17px;line-height:1.5;color:${INK};"><strong style="color:${NAVY};">Pierre et Marin</strong><br><span style="font-size:14px;color:${GREY};">Les deux derrière Dodomove</span></p>
+<p style="margin:0 0 36px 0;padding:16px 0 0 0;border-top:1px solid ${BORDER};font-family:${SANS};font-size:15px;line-height:1.6;color:${INK};">PS : les letchis sont offerts par le dodo. La saison se termine, servez-vous.</p>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td style="padding:20px 24px;font-family:${SANS};font-size:12px;line-height:1.6;color:${GREY};text-align:center;">
 ${FOOTERS.waitlist}<br>C'est le seul email de cette liste. Pour effacer votre adresse, répondez « supprimer ».<br>Dodomove, service de Kompasio SAS · RCS Saint-Pierre 999 521 982

@@ -11,7 +11,6 @@ const emails = require('./lead-emails');
 const rules = require('./dispatch-rules');
 const routing = require('./partner-routing');
 const { copyToTeam } = require('./partner-copies');
-const { buildExport } = require('./request-export');
 
 const REQUESTS_TABLE = 'tblic0CaPaaKZwouK';
 const VEHICLES_TABLE = 'tblVffkJ0XQx5wB9L';
@@ -100,7 +99,7 @@ function stripContactDetails(text) {
   return String(text || '')
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[masqué]')
     .replace(/(\+?\d[\d .-]{7,}\d)/g, '[masqué]')
-    .slice(0, 2000);
+    .slice(0, 600);
 }
 
 function formatDate(value) {
@@ -154,8 +153,8 @@ function vehicleLine(v) {
     const source = v.dimensions_source
       || (v.dimensionsEstimated === true ? 'gabarit' : v.dimensionsEstimated === false ? 'saisies' : null);
     if (source === 'saisies') parts.push(`${m} m`);
-    else if (source === 'estimées IA') parts.push(`env. ${m} m (estimation Dodomove d'après le modèle)`);
-    else if (source === 'gabarit') parts.push(`env. ${m} m (estimation Dodomove)`);
+    else if (source === 'estimées IA') parts.push(`env. ${m} m (estimé d'après le modèle)`);
+    else if (source === 'gabarit') parts.push(`env. ${m} m (moyenne du gabarit)`);
     else parts.push(`env. ${m} m`);
   }
   // Poids à vide : jamais demandé au particulier, toujours une estimation (vehicle-enrichment.js)
@@ -189,7 +188,7 @@ function buildSummary(fields, vehicles) {
     ? `entre le ${formatDate(fields.moving_start_date)} et le ${formatDate(fields.moving_end_date)}`
     : formatDate(fields.moving_exact_date);
   const volume = fields.has_personal_belongings
-    ? (requestVolume(fields) ? `${Number(requestVolume(fields)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} m³${fields.usedCalculator ? ' (calculateur)' : ''}` : 'non précisé')
+    ? (requestVolume(fields) ? `${Number(requestVolume(fields)).toLocaleString('fr-FR')} m³${fields.usedCalculator ? ' (calculateur)' : ''}` : 'non précisé')
     : '';
   const vehicleText = (vehicles || []).map(vehicleLine).filter(Boolean).join(' ; ');
   return {
@@ -440,7 +439,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       if (sent > 0) {
         await emailCustomer(fields, emails.requestSentEmail({
           firstName: fields.contact_first_name || '', summary, reference, carriersCount: sent, requestUrl: requestUrl(reference),
-          vehicleName: vehicleForDossier(fields, vehicles), photosCount: photosCount(fields),
+          hasVehicle: fields.has_vehicles === true, vehicleName: vehicleForDossier(fields, vehicles),
         }));
       }
       return { sent };
@@ -467,7 +466,7 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       email: fields.contact_email || '',
       departureStreet: street(fields.departure_number, fields.departure_street, fields.departure_postal_code, fields.departure_city),
       arrivalStreet: fields.arrival_unknown_exact_address
-        ? `${place(fields.arrival_city, fields.arrival_postal_code, fields.arrival_country)}, adresse exacte pas encore connue`
+        ? 'adresse exacte pas encore connue'
         : street(fields.arrival_number, fields.arrival_street, fields.arrival_postal_code, fields.arrival_city),
       comment: fields.attached_note || '',
     };
@@ -529,22 +528,6 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
       res.json(publicView(await viewFor(dispatch)));
     } catch (error) {
       console.error('Lecture d\'un lien de déblocage en échec:', error.message);
-      res.status(500).json({ error: 'Erreur serveur' });
-    }
-  });
-
-  // Dossier complet (fiche PDF, tableau, photos), seulement une fois la demande débloquée
-  router.get('/:token/dossier', async (req, res) => {
-    try {
-      const dispatch = await findDispatch(req.params.token);
-      if (!dispatch) return res.status(404).json({ error: 'Lien inconnu' });
-      const view = await viewFor(dispatch);
-      if (!view.unlocked) return res.status(403).json({ error: 'Demande non débloquée' });
-      const zip = await buildExport(view);
-      res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="Dodomove-${view.reference}.zip"`, 'Cache-Control': 'no-store' });
-      res.send(zip);
-    } catch (error) {
-      console.error('Dossier à télécharger en échec:', error.message);
       res.status(500).json({ error: 'Erreur serveur' });
     }
   });
@@ -614,11 +597,6 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
         });
       }
 
-      // Le particulier reçoit « un autre transporteur » à partir du deuxième déblocage
-      const unlockedCount = await base(DISPATCH_TABLE).select({
-        filterByFormula: `AND({demande_id} = '${dispatch.fields.demande_id}', {statut} = 'Débloqué')`,
-      }).all().then(rows => rows.length, () => 1);
-
       const contact = fullContact(view.request.fields);
       const unlockUrl = `${FUNNEL_URL}/debloquer/${req.params.token}`;
       const offer = { ...view.offer, freeRemaining: view.offer.free ? view.offer.freeRemaining - 1 : view.offer.freeRemaining };
@@ -627,18 +605,13 @@ function createLeadDispatch({ base, resend, requestAccessKey = () => null }) {
           contactFirstName: view.contactFirstName, summary: view.summary, contact, offer, reference: view.reference, unlockUrl: url,
         }), unlockUrl, { test }),
         contact.email && sendEmail(contact.email, emails.customerNotifiedEmail({
-          firstName: contact.firstName, summary: view.summary, requestUrl: requestUrl(view.reference),
-          another: unlockedCount > 1, needsRegistration: Boolean(vehicleForDossier(view.request.fields, view.vehicles)),
+          firstName: contact.firstName, partnerName: view.partnerName, summary: view.summary,
+          reference: view.reference, requestUrl: requestUrl(view.reference),
+          vehicleForDossier: vehicleForDossier(view.request.fields, view.vehicles),
         }), { reply_to: ALERT_EMAIL }),
       ]).then(results => results.forEach(r => r.status === 'rejected' && console.error('Email après déblocage:', r.reason?.message)));
 
-      // Photos et carte grise comprises : la page n'a pas à être rechargée pour les voir
-      res.json(publicView({
-        ...view, unlocked: true, unlockedAt: now.toISOString(), offer, contact,
-        photos: requestPhotos(view.request.fields),
-        registration: requestRegistration(view.request.fields),
-        registrationStatus: view.request.fields.carte_grise_statut || null,
-      }));
+      res.json(publicView({ ...view, unlocked: true, unlockedAt: now.toISOString(), offer, contact }));
     } catch (error) {
       console.error('Déblocage en échec:', error.message);
       res.status(500).json({ error: 'Erreur serveur' });

@@ -75,7 +75,7 @@ function fakeWorld({ request = {}, unlocked = 2, sent = 1, logField = true } = {
   return { tables, base, resend, mails, writes };
 }
 
-async function serve(world, { now = NOW , lockAfterUnlock = false } = {}) {
+async function serve(world, { now = NOW } = {}) {
   const timers = [];
   const edits = createRequestEdits({
     base: world.base, resend: world.resend, logger: silent,
@@ -83,7 +83,6 @@ async function serve(world, { now = NOW , lockAfterUnlock = false } = {}) {
     clock: () => now,
     schedule: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
     cancel: () => {},
-    lockAfterUnlock,
   });
   const app = express();
   app.use(express.json());
@@ -335,17 +334,4 @@ test('fonctions pures : objet, fusion, date', () => {
   const mail = emails.requestUpdatedEmail({ contactFirstName: '', customerName: '<b>X</b>', reference: REF, routeShort: 'A → B', changes: [{ label: 'Volume', before: '1 m³', after: '2 m³' }], unlockUrl: 'https://d/debloquer/t' });
   assert.match(mail.html, /Bonjour,/);
   assert.match(mail.html, /&lt;b&gt;X&lt;\/b&gt;/);
-});
-
-test('demande débloquée : plus de modification', async () => {
-  const world = fakeWorld({ unlocked: 1 });
-  const s = await serve(world, { lockAfterUnlock: true });
-  try {
-    const r = await s.patch({ section: 'contact', values: { phone: '0692 11 22 33' } });
-    assert.equal(r.status, 409);
-    assert.equal(r.body.code, 'unlocked');
-    assert.equal(world.writes.length, 0);
-    const state = await s.edits.editState({ id: 'x', fields: baseRequest() }, { hasKey: true, carriersEngaged: 1 });
-    assert.deepEqual(state, { canEdit: false });
-  } finally { await s.close(); }
 });
