@@ -213,10 +213,10 @@ test('waitFor rend la main après le délai si le modèle traîne', async () => 
 test('résumé transporteur : estimé, gabarit et saisie bien distingués', () => {
   const fromAirtable = { type: 'car', brand: 'Peugeot', model: '308 SW', year: 2019, length: 458, width: 180, height: 147, weight: 1250, dimensions_source: 'estimées IA', energy: 'diesel' };
   const line = vehicleLine(fromAirtable);
-  assert.match(line, /env\. 4,6 × 1,8 × 1,5 m \(estimé d'après le modèle\)/);
+  assert.match(line, /env\. 4,6 × 1,8 × 1,5 m \(estimation Dodomove d'après le modèle\)/);
   assert.match(line, /poids à vide estimé env\. 1\s250 kg/);
   assert.match(line, /diesel/);
-  assert.match(vehicleLine(peugeot), /env\. 4,4 × 1,8 × 1,5 m \(moyenne du gabarit\)/);
+  assert.match(vehicleLine(peugeot), /env\. 4,4 × 1,8 × 1,5 m \(estimation Dodomove\)/);
   assert.match(vehicleLine({ ...peugeot, dimensionsEstimated: false }), /, 4,4 × 1,8 × 1,5 m$/);
   // Table sans dimensions_source : toujours « env. »
   assert.match(vehicleLine({ type: 'car', length: 458, width: 180, height: 147 }), /env\. 4,6 × 1,8 × 1,5 m$/);

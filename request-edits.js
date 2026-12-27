@@ -344,6 +344,8 @@ function createRequestEdits({
     return timer;
   },
   cancel = timer => clearTimeout(timer),
+  // Débloquée, la demande ne se modifie plus : le particulier voit avec le transporteur (Marin, 27/12/2026)
+  lockAfterUnlock = true,
 }) {
   const pending = new Map();
 
@@ -397,7 +399,7 @@ function createRequestEdits({
   async function editState(record, { hasKey, carriersEngaged = 0 }) {
     const f = record.fields;
     if (!hasKey) return { canEdit: false };
-    const canEdit = isEditable(f, clock());
+    const canEdit = isEditable(f, clock()) && !(lockAfterUnlock && carriersEngaged > 0);
     if (!canEdit) return { canEdit: false };
     let vehicles = [];
     if (f.has_vehicles) {
@@ -561,6 +563,9 @@ function createRequestEdits({
       if (!record) return res.status(404).json({ success: false, code: 'unknown', error: 'Demande introuvable.' });
       if (!isEditable(record.fields, clock())) {
         return res.status(409).json({ success: false, code: 'locked', error: 'Cette demande ne se modifie plus. Écrivez-nous si besoin.' });
+      }
+      if (lockAfterUnlock && (await unlockedSends(record.id)).length) {
+        return res.status(409).json({ success: false, code: 'unlocked', error: 'Un transporteur a retenu votre demande : dites-lui directement ce qui change.' });
       }
       const changes = await applyEdit(record, section, req.body.values);
       let notified = false;

@@ -1,9 +1,9 @@
 // Lot 3 : ajouter des fichiers après l'envoi, depuis la page de suivi (spec « Terminer plus tard,
 // photos, carte grise », kompasio/dodomove/site-web/fonction-reprise/SPEC.md, § 1 B, 3, 4, 5, 6).
 //
-// - Photos des affaires : à tout moment une fois la demande confirmée, 10 au plus par demande.
-// - Carte grise (recto) : seulement si la demande a un véhicule ET qu'au moins un transporteur l'a
-//   débloquée. Elle ne va qu'aux transporteurs qui l'ont débloquée, jamais aux autres.
+// - Photos des affaires : une fois la demande confirmée et tant qu'aucun transporteur ne l'a
+//   débloquée (ensuite, le particulier les lui envoie directement), 10 au plus par demande.
+// - Carte grise (recto) : seulement si la demande a un véhicule, dans la même période. Elle ne va qu'aux transporteurs qui l'ont débloquée, jamais aux autres.
 //   Une IA la lit pour corriger le véhicule déclaré (marque, modèle, année, énergie). Nom, adresse,
 //   plaque et numéro de série ne sont ni demandés au modèle ni stockés.
 //
@@ -418,10 +418,10 @@ function createRequestFiles({
     const state = {
       photosCount: photos.length,
       maxPhotos: MAX_PHOTOS,
-      canAddPhotos: hasKey && confirmed && photos.length < MAX_PHOTOS,
+      canAddPhotos: hasKey && confirmed && !carriersEngaged && photos.length < MAX_PHOTOS,
       // Carte grise proposée dès l'envoi s'il y a un véhicule (Pierre, 10/12) ; les transporteurs ne la
       // voient qu'après avoir débloqué la demande
-      canAddRegistration: hasKey && confirmed && f.has_vehicles === true,
+      canAddRegistration: hasKey && confirmed && !carriersEngaged && f.has_vehicles === true,
       photos: [],
       vehicleLabel: '',
       registration: null,
@@ -493,6 +493,11 @@ function createRequestFiles({
       if (f.status === PENDING_STATUS) {
         return res.status(409).json({ success: false, code: 'pending', error: 'Confirmez d’abord votre email.' });
       }
+      // Débloquée : le particulier envoie ses documents directement au transporteur (27/12/2026)
+      const sends = await unlockedSends(record.id);
+      if (sends.length) {
+        return res.status(409).json({ success: false, code: 'unlocked', error: 'Un transporteur a retenu votre demande : envoyez-lui directement vos photos et documents.' });
+      }
       const now = clock();
       const day = new Date(now).toISOString().slice(0, 10);
 
@@ -519,11 +524,10 @@ function createRequestFiles({
         });
       }
 
-      // Carte grise : demande avec véhicule, retenue par au moins un transporteur
+      // Carte grise : demande avec véhicule
       if (f.has_vehicles !== true) {
         return res.status(409).json({ success: false, code: 'no_vehicle', error: 'Cette demande ne comporte pas de véhicule.' });
       }
-      const sends = await unlockedSends(record.id);
       const previous = Array.isArray(f.carte_grise) ? f.carte_grise.map(a => a.id) : [];
       const attachments = await upload(record.id, 'carte_grise', {
         base64: image.bytes.toString('base64'),

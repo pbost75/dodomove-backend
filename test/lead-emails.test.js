@@ -21,9 +21,9 @@ const CASES = {
   confirmRequestEmailReminder: { audience: 'customer', make: (name) => emails.confirmRequestEmail({ firstName: name, summary: summary(), reference: REF, confirmUrl: 'https://x/c', validityDays: 7, reminder: 2 }) },
   newRequestEmail: { audience: 'partner', make: (name) => emails.newRequestEmail({ contactFirstName: name, summary: summary(), offer: { free: false, amount: 20, freeRemaining: 0, categoryLabel: 'x' }, recipientsCount: 2, unlockUrl: 'https://x/u', expiresLabel: '12 décembre' }) },
   unlockedEmail: { audience: 'partner', make: (name) => emails.unlockedEmail({ contactFirstName: name, summary: summary(), contact: { name: `${name} Lefèvre`, firstName: name, phone: '06 12 34 56 78', email: 'm@x.fr', departureStreet: '1 rue A', arrivalStreet: '2 rue B', comment: name }, offer: { free: false, amount: 20 }, reference: REF, unlockUrl: 'https://x/u' }) },
-  requestSentEmail: { audience: 'customer', make: (name) => emails.requestSentEmail({ firstName: name, summary: summary(), reference: REF, carriersCount: 2, requestUrl: 'https://x/r', hasVehicle: true, vehicleName: name }) },
+  requestSentEmail: { audience: 'customer', make: (name) => emails.requestSentEmail({ firstName: name, summary: summary(), reference: REF, carriersCount: 2, requestUrl: 'https://x/r', vehicleName: name }) },
   requestSentEmailNoVehicle: { audience: 'customer', make: (name) => emails.requestSentEmail({ firstName: name, summary: summary(), reference: REF, carriersCount: 1, requestUrl: 'https://x/r' }) },
-  customerNotifiedEmail: { audience: 'customer', make: (name) => emails.customerNotifiedEmail({ firstName: name, partnerName: name, summary: summary(), reference: REF, requestUrl: 'https://x/r', vehicleForDossier: name }) },
+  customerNotifiedEmail: { audience: 'customer', make: (name) => emails.customerNotifiedEmail({ firstName: name, summary: summary(), requestUrl: 'https://x/r', needsRegistration: true }) },
   noCarrierEmail: { audience: 'customer', buttons: 0, make: (name) => emails.noCarrierEmail({ firstName: name, summary: summary(), reference: REF }) },
   resumeDraftEmail: { audience: 'customer', make: (name) => emails.resumeDraftEmail({ route: name, dateLabel: '', stepNumber: 5, stepTotal: 8, resumeUrl: 'https://x/r', eraseUrl: 'https://x/e', expiresLabel: 'jeudi 17 décembre', expiresShort: '17/12' }) },
   registrationAddedEmail: { audience: 'partner', make: (name) => emails.registrationAddedEmail({ customerFirstName: name, customerName: name, contactFirstName: name, routeShort: 'Paris → Saint-Pierre', reference: REF, unlockUrl: 'https://x/u', readLabel: 'Peugeot 308, 2019, essence', changes: ['Année : 2019'], mismatch: [] }) },
@@ -40,8 +40,8 @@ for (const [name, c] of Object.entries(CASES)) {
     assert.equal((html.match(BUTTON) || []).length, c.buttons ?? 1, 'un seul bouton principal');
     // Illustration : particulier seulement, une au plus
     const images = (html.match(IMAGE) || []).length;
-    if (c.audience === 'customer') assert.equal(images, 1);
-    else assert.equal(images, 0);
+    // (le logo compte pour une image, partout)
+    assert.equal(images, c.audience === 'customer' ? 2 : 1);
     // Préheader de moins de 90 caractères (TON.md)
     const plain = c.make('Marie').html;
     const pre = plain.match(/<span style="display:none[^>]*>([^<]*)<\/span>/)[1].replace(/&#39;/g, "'");
@@ -55,7 +55,7 @@ test('gabarits : données absentes sans « undefined » ni ligne vide', () => {
     emails.confirmRequestEmail({ summary: bare, reference: REF, confirmUrl: 'u', validityDays: 7 }),
     emails.newRequestEmail({ summary: bare, offer: { free: true, freeRemaining: 4 }, recipientsCount: 1, unlockUrl: 'u' }),
     emails.unlockedEmail({ summary: bare, contact: { name: 'M D' }, offer: { free: true }, reference: REF, unlockUrl: 'u' }),
-    emails.requestSentEmail({ summary: bare, reference: REF, carriersCount: 1, requestUrl: 'u', hasVehicle: true }),
+    emails.requestSentEmail({ summary: bare, reference: REF, carriersCount: 1, requestUrl: 'u', vehicleName: 'véhicule' }),
     emails.customerNotifiedEmail({ summary: bare, reference: REF, requestUrl: 'u' }),
     emails.noCarrierEmail({ summary: bare, reference: REF }),
     emails.resumeDraftEmail({ route: '', stepNumber: 2, stepTotal: 15, resumeUrl: 'x', eraseUrl: 'y' }),
@@ -67,7 +67,7 @@ test('gabarits : données absentes sans « undefined » ni ligne vide', () => {
     assert.doesNotMatch(html, /<td[^>]*><\/td><\/tr>/, 'ligne de carte vide');
     assert.doesNotMatch(html, /Bonjour ,/);
   }
-  assert.match(all[3].html, /La carte grise de votre véhicule/);
+  assert.match(all[3].html, /la carte grise de votre véhicule/);
   assert.match(all[4].subject, /^Un transporteur va vous contacter/);
   assert.match(all[0].html, /Plus qu&#39;un clic</);
 });
@@ -76,28 +76,42 @@ test('textes des maquettes : délais, objets, blocs', () => {
   const confirm = CASES.confirmRequestEmail.make('Marie');
   assert.equal(confirm.subject, 'Dernière étape pour recevoir vos devis Paris → Saint-Pierre');
   assert.match(confirm.html, /Plus qu&#39;un clic, Marie/);
-  assert.match(confirm.html, /dans les trois jours/);
+  assert.match(confirm.html, /dans les 72 heures/);
   assert.doesNotMatch(confirm.html, /24 h/);
   // Les relances gardent leurs objets
   assert.equal(CASES.confirmRequestEmailReminder.make('Marie').subject, 'Rappel : vos devis Paris → Saint-Pierre ne sont pas encore demandés');
 
-  const sent = emails.requestSentEmail({ firstName: 'Marie', summary: summary(), reference: REF, carriersCount: 2, requestUrl: 'https://x/r', hasVehicle: true, vehicleName: 'Peugeot 308' });
+  const sent = emails.requestSentEmail({ firstName: 'Marie', summary: summary(), reference: REF, carriersCount: 2, requestUrl: 'https://x/r', vehicleName: 'Peugeot 308' });
   assert.equal(sent.subject, 'Votre demande Paris → Saint-Pierre est transmise');
   assert.match(sent.html, /Merci Marie, votre demande est transmise/);
-  assert.match(sent.html, /La carte grise de votre Peugeot 308/);
-  assert.match(sent.html, /href="https:\/\/x\/r#dossier"[^>]*>Compléter ma demande/);
-  assert.match(sent.html, /dans les trois jours/);
+  assert.match(sent.html, /la carte grise de votre Peugeot 308/);
+  assert.match(sent.html, /href="https:\/\/x\/r#dossier"[^>]*>Ajouter ma carte grise/);
+  assert.match(sent.html, /dans les 72 heures/);
   assert.doesNotMatch(sent.html, /24 h/);
   const noVehicle = CASES.requestSentEmailNoVehicle.make('Marie');
   assert.doesNotMatch(noVehicle.html, /carte grise/);
-  assert.match(noVehicle.html, />Ajouter mes photos</);
+  assert.match(noVehicle.html, />Ajouter des photos</);
   assert.match(noVehicle.html, /un transporteur<\/strong> qui couvre votre trajet/);
 
   const fresh = emails.newRequestEmail({ contactFirstName: 'Julien', summary: summary(), offer: { free: true, freeRemaining: 3 }, recipientsCount: 2, unlockUrl: 'u', expiresLabel: 'x' });
   assert.equal(fresh.subject, 'Nouvelle demande : Paris → Saint-Pierre, 25 m³ + 1 véhicule');
   assert.match(fresh.html, /Offerte \(il vous en reste 3\)/);
 
-  const notified = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Transports Long-Cours', summary: summary(), reference: REF, requestUrl: 'u' });
+  // Photos déjà jointes : on propose d'en rajouter ; tout est là : plus de bloc
+  const withPhotos = emails.requestSentEmail({ summary: summary(), carriersCount: 1, requestUrl: 'u', photosCount: 3 });
+  assert.match(withPhotos.html, /Vos 3 photos sont bien jointes/);
+  assert.match(withPhotos.html, />Rajouter des photos</);
+  assert.doesNotMatch(emails.requestSentEmail({ summary: summary(), carriersCount: 1, requestUrl: 'u', photosCount: 10 }).html, /gagner du temps/);
+
+  // Liste du calculateur : courte dans l'email
+  const items = Array.from({ length: 9 }, (_, i) => `Objet ${i + 1} (${i ? 1 : 2}x - 0,5 m³)`).join('\n');
+  const long = emails.newRequestEmail({ summary: { ...summary(), description: items }, offer: { free: true, freeRemaining: 3 }, recipientsCount: 1, unlockUrl: 'u' });
+  assert.match(long.html, /Objet 1 × 2, Objet 2, Objet 3, Objet 4, Objet 5 et 4 autres \(liste complète sur la page\)/);
+
+  // Jamais le nom du transporteur, même transmis par erreur
+  const notified = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Transports Long-Cours', summary: summary(), requestUrl: 'u' });
+  assert.doesNotMatch(notified.subject + notified.html, /Long-Cours/);
+  assert.match(emails.customerNotifiedEmail({ summary: summary(), requestUrl: 'u', another: true }).subject, /^Un autre transporteur va vous contacter/);
   assert.match(notified.html, /nous relançons le transporteur/);
 
   const reg = emails.registrationAddedEmail({ customerFirstName: 'Marie', customerName: 'Marie Lefèvre', reference: REF, unlockUrl: 'u', changes: ['Année : 2019 au lieu de 2018', 'Modèle : 308'] });
