@@ -13,7 +13,7 @@ const REF = 'DM-251209-001';
 const KEY = 'k'.repeat(32);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString('base64');
 
-function fakeWorld({ status = 'Transmitted', hasVehicles = true, unlocked = 1, photos = 0, vehicle = { brand: 'Peugeot', model: '308', year: 2018, type: 'car', energy: 'essence ou diesel', reference: REF } } = {}) {
+function fakeWorld({ status = 'Transmitted', hasVehicles = true, unlocked = 0, photos = 0, vehicle = { brand: 'Peugeot', model: '308', year: 2018, type: 'car', energy: 'essence ou diesel', reference: REF } } = {}) {
   let seq = 0;
   const newId = (p) => `${p}${String(++seq).padStart(14, '0')}`;
   const tables = {
@@ -58,7 +58,8 @@ function fakeWorld({ status = 'Transmitted', hasVehicles = true, unlocked = 1, p
   }
   const sent = [];
   const resend = { emails: { send: async (mail) => { sent.push(mail); return { error: null }; } } };
-  return { tables, base, upload, resend, sent, writes };
+  const unlock = (n) => Array.from({ length: n }, (_, i) => tables.Envois.set(`recUNL0000000000${i}`, { demande_id: 'recREQ00000000001', statut: 'Débloqué', email_partenaire: `u${i}@exemple.fr`, lien: 'L'.repeat(32) }));
+  return { tables, base, upload, resend, sent, writes, unlock };
 }
 
 function fakeClient(answer) {
@@ -132,16 +133,14 @@ test('pickVehicle prend le véhicule de la même marque', () => {
   assert.equal(pickVehicle(vs, { brand: 'PEUGEOT' }).id, 'b');
 });
 
-test('email n° 4 : bouton « Ajouter ma carte grise » seulement sans carte grise', () => {
+test('email n° 4 : rappel de la carte grise, sans ajout sur Dodomove', () => {
   assert.equal(vehicleForDossier({ has_vehicles: true }, [{ brand: 'Peugeot', model: '308' }]), 'Peugeot 308');
   assert.equal(vehicleForDossier({ has_vehicles: true, carte_grise: [{}] }, [{ brand: 'Peugeot' }]), '');
   assert.equal(vehicleForDossier({ has_vehicles: false }, []), '');
-  const mail = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Long-Cours', summary: { routeShort: 'Paris → Saint-Pierre' }, reference: REF, requestUrl: 'https://d/confirmation/x?k=1', vehicleForDossier: 'Peugeot 308' });
-  assert.match(mail.html, /Ajouter ma carte grise/);
-  assert.match(mail.html, /#dossier/);
-  const without = emails.customerNotifiedEmail({ firstName: 'Marie', partnerName: 'Long-Cours', summary: { routeShort: 'A → B' }, reference: REF, requestUrl: 'u' });
-  assert.doesNotMatch(without.html, /carte grise/);
-  assert.match(without.html, /Ouvrir mon espace/);
+  // Après un déblocage, la carte grise se donne directement au transporteur
+  const mail = emails.customerNotifiedEmail({ firstName: 'Marie', summary: { routeShort: 'Paris → Saint-Pierre' }, requestUrl: 'https://d/x?k=1', needsRegistration: true });
+  assert.match(mail.html, /Envoyez-les-lui directement\. Il aura besoin de votre carte grise/);
+  assert.doesNotMatch(mail.html, /#dossier/);
 });
 
 test('ligne véhicule : poids de la carte grise prioritaire sur l’estimation', () => {
@@ -184,7 +183,7 @@ test('photo refusée au-delà de 10 et avant confirmation', async () => {
 });
 
 test('carte grise lue : rien n’est corrigé avant l’accord du particulier', async () => {
-  const world = fakeWorld({ unlocked: 2 });
+  const world = fakeWorld();
   const client = fakeClient(GOOD_READING);
   const s = await serve(world, { client });
   try {
@@ -200,6 +199,8 @@ test('carte grise lue : rien n’est corrigé avant l’accord du particulier', 
     assert.match(client.calls[0].system, /Never output/);
     assert.equal(client.calls[0].messages[0].content[0].type, 'image');
 
+    // Deux transporteurs débloquent avant la réponse : ils sont prévenus à la confirmation
+    world.unlock(2);
     const ok = await s.post(`/${REF}/files/carte-grise/confirm?k=${KEY}`, { accepted: true });
     assert.equal(ok.body.registration.status, 'corrigée');
     assert.equal(world.tables.tblVffkJ0XQx5wB9L.get('recVEH00000000001').model, '308 SW');
@@ -259,9 +260,23 @@ test('publicState : sans clé, ni photos ni carte grise', async () => {
     assert.equal(anon.photosCount, 2);
     assert.deepEqual(anon.photos, []);
     assert.equal(anon.canAddRegistration, false);
-    const owner = await s.files.publicState(rec, { hasKey: true, carriersEngaged: 1 });
+    const locked = await s.files.publicState(rec, { hasKey: true, carriersEngaged: 1 });
+    assert.equal(locked.canAddPhotos, false);
+    assert.equal(locked.canAddRegistration, false);
+    const owner = await s.files.publicState(rec, { hasKey: true, carriersEngaged: 0 });
     assert.equal(owner.photos.length, 2);
     assert.equal(owner.canAddRegistration, true);
     assert.equal(owner.vehicleLabel, 'Peugeot 308');
+  } finally { await s.close(); }
+});
+
+test('demande débloquée : plus d’ajout de photo ni de carte grise', async () => {
+  const s = await serve(fakeWorld({ unlocked: 1 }));
+  try {
+    for (const type of ['photo', 'carte_grise']) {
+      const r = await s.post(`/${REF}/files?k=${KEY}`, { type, image: JPEG });
+      assert.equal(r.status, 409);
+      assert.equal(r.body.code, 'unlocked');
+    }
   } finally { await s.close(); }
 });
