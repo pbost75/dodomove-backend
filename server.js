@@ -1254,6 +1254,7 @@ app.post('/submit-funnel', async (req, res) => {
       movingDate, 
       pickupMethod, 
       deliveryMethod, 
+      acceptsPortPickup,
       pickupHousingInfo, 
       deliveryHousingInfo, 
       shippingReason, 
@@ -1511,6 +1512,8 @@ app.post('/submit-funnel', async (req, res) => {
           "pickup_housing_has_elevator": pickupHousingInfo?.hasElevator || false,
           
           "delivery_method": (deliveryMethod === 'home' || deliveryMethod === 'port') ? deliveryMethod : 'home',
+          // Livraison à domicile, retrait au port accepté si c'est moins cher (La Réunion)
+          "delivery_port_accepted": deliveryMethod === 'home' && acceptsPortPickup === true ? true : undefined,
           
           // Validation pour les champs de type et conversion en options valides
           "delivery_housing_type": (() => {

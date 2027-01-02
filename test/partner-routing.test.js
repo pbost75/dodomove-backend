@@ -64,6 +64,17 @@ test('même demande livrée à domicile : KargoPéi (porte-à-porte), Long-Cours
   assert.match(reasonFor(result, 'Long-Cours'), /pas de livraison à domicile/);
 });
 
+test('livraison à domicile, retrait au port accepté : les partenaires port s\'ajoutent', () => {
+  const noKP = PARTNERS.filter(p => p.id !== 'recKP');
+  const home = request({ delivery_method: 'home', departure_postal_code: '44000' });
+  const flexible = { ...home, delivery_port_accepted: true };
+  assert.deepStrictEqual(names({ fields: home, volume: 3, partners: noKP }), []);
+  assert.deepStrictEqual(names({ fields: flexible, volume: 3, partners: noKP }), ['Long-Cours']);
+  assert.deepStrictEqual(names({ fields: { ...flexible, pickup_method: 'agency' }, volume: 3 }), ['Alizés', 'KargoPéi']);
+  // KargoPéi livre à domicile, ce que le client préfère : il reste gardé face à Long-Cours
+  assert.deepStrictEqual(names({ fields: flexible, volume: 3 }), ['KargoPéi']);
+});
+
 test('départ de Marseille : Long-Cours n\'embarque pas en Méditerranée, KargoPéi reprend', () => {
   const result = selectPartners({ fields: request({ departure_postal_code: '13008' }), volume: 30, partners: PARTNERS, rules, today: TODAY, random: fixed });
   assert.match(reasonFor(result, 'Long-Cours'), /département 13 exclu/);

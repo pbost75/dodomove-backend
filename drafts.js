@@ -49,7 +49,7 @@ const STATUS = { active: 'actif', converted: 'converti', expired: 'expiré', era
 // Réponses gardées : tout le store du formulaire, sauf l'identité et le consentement.
 // Liste blanche : un champ ajouté plus tard au store n'entre pas sans décision.
 const KEPT_KEYS = [
-  'departureAddress', 'arrivalAddress', 'movingDate', 'pickupMethod', 'deliveryMethod',
+  'departureAddress', 'arrivalAddress', 'movingDate', 'pickupMethod', 'deliveryMethod', 'acceptsPortPickup',
   'pickupHousingInfo', 'deliveryHousingInfo', 'shippingReason', 'taxExemptionEligibility',
   'shippingItems', 'personalBelongingsDetails', 'vehicleDetails',
 ];

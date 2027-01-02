@@ -107,6 +107,8 @@ function requestProfile(fields, volume) {
     services,
     pickup: ['home', 'port', 'agency'].includes(fields.pickup_method) ? fields.pickup_method : 'home',
     delivery: fields.delivery_method === 'port' || vehicleOnlyToReunion ? 'port' : 'home',
+    // Livraison à domicile demandée, mais retrait au port accepté si c'est moins cher
+    portAccepted: fields.delivery_method === 'home' && !vehicleOnlyToReunion && fields.delivery_port_accepted === true,
     department: department(mainlandPostalCode),
   };
 }
@@ -185,7 +187,7 @@ function ineligibility(partner, profile, { stats, today, statuses }) {
   if (!profile.services.length) return 'demande sans prestation';
   if (missing.length) return `ne fait pas : ${missing.map(s => SERVICES[s]).join(', ')}`;
   if (partner.pickup && !partner.pickup.has(profile.pickup)) return `pas d'enlèvement ${METHOD_LABELS[profile.pickup]}`;
-  if (partner.delivery && !partner.delivery.has(profile.delivery)) return `pas de livraison ${METHOD_LABELS[profile.delivery]}`;
+  if (partner.delivery && !partner.delivery.has(profile.delivery) && !(profile.portAccepted && partner.delivery.has('port'))) return `pas de livraison ${METHOD_LABELS[profile.delivery]}`;
   if (profile.department && partner.departmentsExcluded.has(profile.department)) return `département ${profile.department} exclu`;
   if (profile.department && partner.departmentsOnly && !partner.departmentsOnly.has(profile.department)) return `département ${profile.department} hors zone`;
   if (!profile.department && partner.departmentsOnly) return 'département inconnu, partenaire limité à certaines zones';
@@ -244,7 +246,7 @@ function selectPartners({ fields, volume, partners, stats = {}, rules, today, ra
 function explain({ profile, chosen, skipped }, stats = {}) {
   const lines = [
     `Demande : ${profile.route}, ${profile.services.map(s => SERVICES[s]).join(' + ') || 'aucune prestation'}, `
-      + `enlèvement ${METHOD_LABELS[profile.pickup]}, livraison ${METHOD_LABELS[profile.delivery]}`
+      + `enlèvement ${METHOD_LABELS[profile.pickup]}, livraison ${METHOD_LABELS[profile.delivery]}${profile.portAccepted ? ' (port accepté)' : ''}`
       + (profile.department ? `, département ${profile.department}` : ''),
     chosen.length ? 'Envoyée à :' : 'Envoyée à personne.',
     ...chosen.map(p => `  ✓ ${p.name} (offertes restantes : ${freeRemaining(p, stats)}, envois récents : ${(stats.recentSends || {})[p.id] || 0})`),

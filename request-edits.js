@@ -448,6 +448,7 @@ function createRequestEdits({
           arrivalType: f.delivery_housing_type || '',
           arrivalFloor: Number(f.delivery_housing_floor) || 0,
           arrivalElevator: f.delivery_housing_has_elevator === true,
+          arrivalPortAccepted: f.delivery_method === 'home' && f.delivery_port_accepted === true,
         },
         belongings: f.has_personal_belongings ? {
           volume: requestVolume(f),

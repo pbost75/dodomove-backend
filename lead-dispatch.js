@@ -198,7 +198,8 @@ function buildSummary(fields, vehicles) {
     routeShort: `${fields.departure_city || fields.departure_country || '?'} → ${fields.arrival_city || fields.arrival_country || '?'}`,
     date,
     pickup: handling(fields.pickup_method, fields.pickup_housing_type, fields.pickup_housing_floor, fields.pickup_housing_has_elevator),
-    delivery: fields.delivery_method === 'port' ? 'au port ou au dépôt' : handling(fields.delivery_method, fields.delivery_housing_type, fields.delivery_housing_floor, fields.delivery_housing_has_elevator),
+    delivery: fields.delivery_method === 'port' ? 'au port ou au dépôt' : handling(fields.delivery_method, fields.delivery_housing_type, fields.delivery_housing_floor, fields.delivery_housing_has_elevator)
+      + (fields.delivery_method === 'home' && fields.delivery_port_accepted ? ' ; retrait au port accepté si moins cher' : ''),
     reason: fields.shipping_reason === 'purchase'
       ? 'achat'
       : fields.shipping_reason === 'moving'
